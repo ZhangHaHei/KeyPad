@@ -2,12 +2,13 @@
 
 把 Android 手机变成一块**离线蓝牙 HID 键盘**，向 Windows 电脑发送键盘报告——电脑无需安装任何接收端软件、无需网络。
 
-**当前版本 `1.0.0`。** P0 功能已实现并通过真机验收；P1 增强（震动反馈、阅读模板、导入导出、最近设备重连）已实现。
+**当前版本 `1.1.0`。** P0 功能已实现并通过真机验收；P1 增强（按键外观、震动反馈、阅读模板、导入导出、最近设备重连）已实现；M1 WebView 迁移完成。
 
 ## 功能
 
 - **五键控制器**：方向键 + Space，真实按下/保持/释放，多点同时输入，6KRO（6 个普通键 + 独立修饰键）。
 - **自定义布局编辑器**：拖动、缩放、点选微调、网格吸附、撤销/重置、取消；每个布局分别保存横竖屏两套排布。
+- **按键外观**：颜色、形状（方形/圆角/圆形）、透明度，编辑器与控制器同步显示。
 - **按键库**：A–Z、0–9、方向键、修饰键、F1–F12、小键盘等标准 HID 键；支持添加、删除、改键值、改键面文字。
 - **布局管理**：命名布局、模板（方向键 / WASD / 阅读 / 空白）、复制、重命名、删除、JSON 导入导出。
 - **蓝牙**：HID Device Profile 注册、配对引导、连接/断开、断线清空、最近设备自动重连。
@@ -18,11 +19,13 @@
 ```text
 KeyPad/
 ├── app/                       # Android 应用模块（Kotlin）
-│   └── src/main/java/com/keypad/
-│       ├── MainActivity.kt    # 全部 UI：主页 / 编辑器 / 控制器
-│       ├── keyboard/          # 与 Android 解耦的输入核心（状态机、HID 编码、键值目录）
-│       ├── bluetooth/         # BluetoothHidDevice 注册、连接、回调
-│       └── layout/            # 布局模型、存储、几何
+│   └── src/main/
+│       ├── assets/web/        # 前端（HTML/CSS/JS）：主页 / 控制器 / 编辑器 / 布局管理
+│       └── java/com/keypad/
+│           ├── MainActivity.kt  # WebView 宿主 + 桥分发器
+│           ├── keyboard/        # 与 Android 解耦的输入核心（状态机、HID 编码、键值目录）
+│           ├── bluetooth/       # BluetoothHidDevice 注册、连接、回调
+│           └── layout/          # 布局模型、存储、几何
 ├── docs/                      # 文档
 │   ├── KeyPad-MVP.md          # 产品需求与技术设计
 │   ├── Development-Environment.md  # 本机开发环境清单

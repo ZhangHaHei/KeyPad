@@ -6,9 +6,9 @@
 
 KeyPad 把 Android 手机变成一块**离线蓝牙 HID 键盘**，向 Windows 电脑发送键盘报告——电脑无需接收端软件、无需网络。手机注册标准 boot-keyboard HID 描述符，通过 `BluetoothHidDevice` 发送 8 字节报告。
 
-项目目前处于 **M0（原生 UI）** 阶段：单 `Activity` 应用，界面用平台 `View` 搭建（还没有 WebView 和 JS 桥）。包含配对/状态主页、五键控制器（方向键 + Space），以及可拖动/缩放按键、按方向保存布局的布局编辑器。当前版本 `1.0.0`（`versionCode 9`）。
+项目已完成 **M1（WebView）** 迁移：单 `Activity` 应用，界面由 WebView 加载本地 HTML/CSS/JS（`app/src/main/assets/web/`），通过受限的 `WebMessageListener` 桥与原生通信。原生侧只保留与 Android 无关的输入核心、蓝牙、布局存储与桥分发。包含配对/状态主页、五键控制器、可拖动/缩放/加删键/改键值/改外观的布局编辑器、布局管理。当前版本 `1.1.0`（`versionCode 10`）。
 
-界面文案和文档是**中文**；代码和注释是英文。`docs/KeyPad-MVP.md` 设计文档描述的 WebView + JS 桥接架构是 M1+ 的目标——当前代码**尚未**达到那一步。
+界面文案和文档是**中文**；代码和注释是英文。`docs/KeyPad-MVP.md` 的 WebView + JS 桥接架构已落地（M1 完成）：前端在 `assets/web/`，原生侧通过桥暴露接口。
 
 ## 构建与测试
 
@@ -45,7 +45,8 @@ adb logcat -s KeyPadHid AndroidRuntime
 
 所有代码位于 `app/src/main/java/com/keypad/`，按职责分包：
 
-- **`MainActivity.kt`** —— 全部 UI。三个界面（主页 / 布局编辑器 / 控制器）用 `LinearLayout`/`Button`/`TextView` 命令式搭建，通过 `setContentView` 切换。内部类 `EditPadView` 和 `PadView` 负责触摸处理和画布布局。
+- **`MainActivity.kt`** —— 薄薄的 WebView 宿主 + 桥分发器（约 500 行）。用 `WebViewAssetLoader` 加载 `assets/web/index.html`，用 `WebMessageListener` 注册 `window.KeyPadNative` 桥，`handleBridge` 把 JS 请求路由到 `KeyboardEngine`/`ConnectionManager`/`LayoutEditorState`/`LayoutRepository`。
+- **`assets/web/`** —— 前端（HTML/CSS/JS）：`bridge.js`（桥）、`app.js`（主页/配对）、`controller.js`（控制器）、`editor.js`（编辑器）、`layouts.js`（布局管理）。
 - **`keyboard/`** —— 与 Android 解耦的输入核心（纯 Kotlin，可 JVM 单元测试）：
   - `KeyboardEngine` —— 单线程状态机，维护 `pointerId -> usageId` 映射、会话令牌、6KRO 上限、全部释放、重连语义。
   - `HidReportEncoder` —— 纯函数，编码 8 字节报告和 HID 描述符（无 Report ID，`id 0`）。
@@ -55,10 +56,10 @@ adb logcat -s KeyPadHid AndroidRuntime
   - `PairingService` —— 临时 `connectedDevice` 前台服务（最长 180 秒），在系统配对页遮挡 Activity 期间保持 HID 注册不失效。
   - `RegistrationRecovery` —— 有界、至多一次的未请求注销恢复。
 - **`layout/`** —— 布局模型、存储和几何：
-  - `PadLayout` —— 带校验的五键模型，含移动/缩放和 `default()`。
-  - `LayoutEditorState` —— 单个方向的草稿 + 50 步撤销历史。
+  - `PadLayout` —— 带校验的布局模型（可变数量按键 + 外观 color/corner/opacity），含 move/resize 和模板 `default`/`wasd`/`reading`/`empty`。
+  - `LayoutEditorState` —— 单个方向的草稿 + 50 步撤销历史，支持 move/resize/add/remove/setKey/setLabel/setStyle。
   - `LayoutRepository` —— `AtomicFile` JSON 持久化。
-  - `LayoutGeometry` —— 共享的等比适配内容框（横屏 16:9 / 竖屏 9:16）。
+  - `LayoutGeometry` —— 内容框（现在填满整个视图，编辑器与控制器共享）。
 
 ### 关键不变量（理解代码所必需）
 
@@ -67,13 +68,13 @@ adb logcat -s KeyPadHid AndroidRuntime
 - **输入前先发空报告。** 连接/重连时 `KeyboardEngine.connected()` 在打开新会话前先发送全零报告；旧会话令牌被拒绝（`Result.IGNORED`），因此过期事件无法重新激活按键。
 - **6KRO。** 普通键最多 6 个，超出返回 `ROLLOVER_LIMIT` 并拒绝**新**触点（绝不静默丢弃仍按住的键）。修饰键（`0xE0–0xE7`）用独立的位图，不占槽位。
 - **HID 格式。** 8 字节输入报告：字节 0 修饰键位图，字节 1 保留，字节 2–7 为六个键的 Usage。LED 输出为 1 字节。描述符、`sendReport`/`replyReport` 和编码器统一使用 Report ID 0。
-- **布局存储（v2）。** `five-key-layouts.json` = `{version:2, selected, profiles:{name -> {portrait, landscape}}}`。每个 `PadLayout` 都要校验（恰好 5 个键、ID 唯一、键值映射匹配 `KeyCatalog.fiveKeys`、坐标在 0–1 内、无重叠）。v1 文件迁移到「默认五键」。坐标相对于 `LayoutGeometry.fit` 归一化。
+- **布局存储（v2）。** `five-key-layouts.json` = `{version:2, selected, profiles:{name -> {portrait, landscape}}}`。每个 `PadLayout` 都要校验（ID 唯一、键值在 `KeyCatalog.usages` 白名单、坐标在 0–1 内、无重叠、外观 color/corner/opacity 合法；空布局合法但控制器按钮会禁用）。v1 文件迁移到「默认五键」。坐标相对于画布视图归一化。
 - **编辑与连接互斥。** 打开编辑器（或离开控制器）会关闭控制会话，因此编辑期间绝不发送输入。两个方向同时作为草稿保留；一次「保存」写入两个方向；旋转保留草稿和连接。
 
 ## 文档索引
 
 - `README.md` —— 最新用法、结构和版本说明。
-- `docs/KeyPad-MVP.md` —— 完整产品需求与技术设计（v1.1）；其中架构/路线图章节描述的是 M1+ 目标，而非当前代码。
+- `docs/KeyPad-MVP.md` —— 完整产品需求与技术设计（v1.1）；WebView + 桥接架构已按此实现。
 - `docs/FEATURES.md` —— 带逐项验收条件的功能清单：E01–E13（编辑器）、L01–L06（布局）、B01–B04（蓝牙）、C01–C07（控制）、P01–P05（体验）。
 - `docs/DECISIONS.md` —— 实现决策与依据（工具链、HID、权限、配对服务）。
 - `docs/PROGRESS.md` —— 每次交付的进度与证据；每次交付更新。
@@ -82,7 +83,7 @@ adb logcat -s KeyPadHid AndroidRuntime
 
 ## 约定
 
-- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `9` / `1.0.0`）。
-- `targetSdk` 有意保持 `34`（M0 是侧载硬件探针）；未经边到边/大屏行为验证不要提升。
-- 无 `INTERNET` 权限，暂不使用 Node/npm/WebView；运行时依赖仅为 Kotlin 标准库 + Android 平台 API，`junit:4.13.2` 仅用于测试。
+- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `10` / `1.1.0`）。
+- `targetSdk` 有意保持 `34`（侧载原型）；未经边到边/大屏行为验证不要提升。
+- 无 `INTERNET` 权限，不使用 Node/npm；运行时依赖为 Kotlin 标准库 + Android 平台 API + `androidx.webkit`（WebView 桥），`junit:4.13.2` 仅用于测试。
 - 不记录输入内容（隐私）；日志只在 `KeyPadHid` 标签下输出状态/连接转换。
