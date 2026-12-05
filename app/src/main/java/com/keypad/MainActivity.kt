@@ -18,6 +18,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ResultReceiver
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.Settings
 import android.view.*
 import android.widget.*
@@ -46,6 +48,9 @@ class MainActivity : Activity() {
     private var drafts: Map<String, LayoutEditorState> = emptyMap()
     private var displayedDirection = ""
     private var editorSelectedId = "up"
+    private val prefs by lazy { getSharedPreferences("keypad", MODE_PRIVATE) }
+    private val vibrator by lazy { getSystemService(Vibrator::class.java) }
+    private var vibrateEnabled = false
     private var resumed = false
     private val backgroundColor = Color.rgb(16, 23, 30)
     private val surface = Color.rgb(34, 46, 57)
@@ -58,6 +63,7 @@ class MainActivity : Activity() {
         connection = ConnectionManager(this) { updateStatus() }
         layoutRepository = LayoutRepository(this)
         layouts = layoutRepository.load()
+        vibrateEnabled = prefs.getBoolean("vibrate", false)
         if (savedInstanceState?.getString("editingProfile") == layouts.selected) {
             val draft = savedInstanceState.getString("editorDraft")?.let {
                 runCatching { LayoutRepository.decode(it, validate = false) }.getOrNull()
@@ -322,6 +328,13 @@ class MainActivity : Activity() {
         val toolbar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         toolbar.addView(text("五键控制器", 18f, accent), LinearLayout.LayoutParams(0, -2, 1f))
         toolbar.addView(button("释放全部") { connection.engine.releaseAll(); pad?.clearVisuals() })
+        var vibrateButton: Button? = null
+        vibrateButton = button(if (vibrateEnabled) "震动开" else "震动关") {
+            vibrateEnabled = !vibrateEnabled
+            prefs.edit().putBoolean("vibrate", vibrateEnabled).apply()
+            vibrateButton?.text = if (vibrateEnabled) "震动开" else "震动关"
+        }
+        toolbar.addView(vibrateButton)
         toolbar.addView(button("退出") { showHome() })
         body.addView(toolbar)
         displayedDirection = direction
@@ -666,8 +679,10 @@ class MainActivity : Activity() {
                         when (event.actionMasked) {
                             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                                 val result = connection.engine.down(token, pointer, id)
-                                if (result == KeyboardEngine.Result.ACCEPTED) touches[pointer] = id
-                                else if (result == KeyboardEngine.Result.ROLLOVER_LIMIT) toast("已达到 6 个普通键上限")
+                                if (result == KeyboardEngine.Result.ACCEPTED) {
+                                    touches[pointer] = id
+                                    if (vibrateEnabled) vibrate()
+                                } else if (result == KeyboardEngine.Result.ROLLOVER_LIMIT) toast("已达到 6 个普通键上限")
                             }
                             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                                 connection.engine.up(token, pointer); touches.remove(pointer)
@@ -713,6 +728,9 @@ class MainActivity : Activity() {
         }
     }
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    private fun vibrate() {
+        vibrator?.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
     override fun onResume() {
         super.onResume()
         resumed = true
