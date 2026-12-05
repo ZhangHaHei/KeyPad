@@ -2,23 +2,34 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>KeyPad</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>KeyPad</h1>
-    <div class="subtitle">M1 WebView</div>
-  </header>
-  <main>
-    <section class="card">
-      <h2>连接状态</h2>
-      <div id="status" class="status">加载中…</div>
-      <button id="refresh">刷新状态</button>
-    </section>
-  </main>
+  <div id="home">
+    <header>
+      <h1>KeyPad</h1>
+      <div class="subtitle">M1 WebView</div>
+    </header>
+    <main>
+      <section class="card">
+        <h2>连接状态</h2>
+        <div id="status" class="status">加载中…</div>
+        <button id="refresh">刷新状态</button>
+        <button id="enter-controller">进入控制器</button>
+      </section>
+    </main>
+  </div>
+  <div id="controller" hidden>
+    <div id="pad"></div>
+    <div id="controller-toolbar">
+      <button id="release-all">释放全部</button>
+      <button id="exit-controller">退出</button>
+    </div>
+  </div>
   <script src="bridge.js"></script>
+  <script src="controller.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

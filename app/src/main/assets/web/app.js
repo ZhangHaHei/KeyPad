@@ -9,4 +9,5 @@ async function refreshStatus() {
 }
 
 document.getElementById('refresh').addEventListener('click', refreshStatus);
+document.getElementById('enter-controller').addEventListener('click', () => Controller.enter());
 refreshStatus();

@@ -31,6 +31,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import org.json.JSONArray
 import org.json.JSONObject
 import com.keypad.bluetooth.ConnectionManager
 import com.keypad.bluetooth.PairingService
@@ -136,17 +137,65 @@ class MainActivity : Activity() {
         wv.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
     }
 
+    private fun replyOk(replyProxy: JavaScriptReplyProxy, id: String, payload: JSONObject) =
+        replyProxy.postMessage(JSONObject().put("id", id).put("ok", true).put("payload", payload).toString())
+
+    private fun replyError(replyProxy: JavaScriptReplyProxy, id: String, error: String) =
+        replyProxy.postMessage(JSONObject().put("id", id).put("ok", false).put("error", error).toString())
+
     private fun handleBridge(json: String, replyProxy: JavaScriptReplyProxy) {
         try {
             val root = JSONObject(json)
             val id = root.getString("id")
             val type = root.getString("type")
+            val payload = root.optJSONObject("payload")
             when (type) {
                 "getStatus" -> {
-                    val payload = JSONObject().put("state", connection.state.name).put("detail", connection.detail)
-                    replyProxy.postMessage(JSONObject().put("id", id).put("ok", true).put("payload", payload).toString())
+                    replyOk(replyProxy, id, JSONObject().put("state", connection.state.name).put("detail", connection.detail))
                 }
-                else -> replyProxy.postMessage(JSONObject().put("id", id).put("ok", false).put("error", "未知请求类型：$type").toString())
+                "openController" -> {
+                    val direction = orientation()
+                    val layout = layouts.current.getValue(direction)
+                    if (layout.buttons.isEmpty()) {
+                        replyError(replyProxy, id, "空布局，请先添加按键")
+                    } else {
+                        val mapping = layout.buttons.associate { it.id to KeyCatalog.usages.getValue(it.key) }
+                        val token = connection.engine.openSession(mapping)
+                        if (token == null) {
+                            replyError(replyProxy, id, "未连接，无法开始控制")
+                        } else {
+                            val buttons = JSONArray()
+                            layout.buttons.forEach { b ->
+                                buttons.put(JSONObject().put("id", b.id).put("label", b.label)
+                                    .put("x", b.x.toDouble()).put("y", b.y.toDouble())
+                                    .put("width", b.width.toDouble()).put("height", b.height.toDouble()))
+                            }
+                            replyOk(replyProxy, id, JSONObject().put("sessionId", token).put("orientation", direction).put("buttons", buttons))
+                        }
+                    }
+                }
+                "pointerDown" -> {
+                    val sessionId = payload?.optLong("sessionId", -1L) ?: -1L
+                    val pointerId = payload?.optInt("pointerId", -1) ?: -1
+                    val buttonId = payload?.optString("buttonId", "") ?: ""
+                    val result = connection.engine.down(sessionId, pointerId, buttonId)
+                    replyOk(replyProxy, id, JSONObject().put("result", result.name))
+                }
+                "pointerUp" -> {
+                    val sessionId = payload?.optLong("sessionId", -1L) ?: -1L
+                    val pointerId = payload?.optInt("pointerId", -1) ?: -1
+                    connection.engine.up(sessionId, pointerId)
+                    replyOk(replyProxy, id, JSONObject())
+                }
+                "releaseAll" -> {
+                    connection.engine.releaseAll()
+                    replyOk(replyProxy, id, JSONObject())
+                }
+                "closeController" -> {
+                    connection.engine.closeSession()
+                    replyOk(replyProxy, id, JSONObject())
+                }
+                else -> replyError(replyProxy, id, "未知请求类型：$type")
             }
         } catch (e: Exception) {
             try { replyProxy.postMessage(JSONObject().put("ok", false).put("error", "桥接解析失败：${e.message}").toString()) }

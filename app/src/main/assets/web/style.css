@@ -1,15 +1,15 @@
 :root { color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
 body {
   font-family: -apple-system, system-ui, sans-serif;
   background: #10171e;
   color: #eef4f7;
-  min-height: 100vh;
-  padding: 16px;
 }
-header { margin-bottom: 16px; }
+header { margin-bottom: 16px; padding: 16px 16px 0; }
 h1 { font-size: 22px; letter-spacing: 0.04em; }
 .subtitle { color: #a9b8c4; font-size: 13px; margin-top: 4px; }
+main { padding: 0 16px; }
 .card {
   background: #223a49;
   border-radius: 12px;
@@ -30,5 +30,28 @@ button {
   padding: 12px 16px;
   font-size: 15px;
   cursor: pointer;
+  margin: 4px 4px 4px 0;
 }
 button:active { opacity: 0.8; }
+
+/* 控制器 */
+#controller { position: fixed; inset: 0; display: flex; flex-direction: column; }
+#pad { position: relative; flex: 1; touch-action: none; }
+.key {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #223a49;
+  border-radius: 8px;
+  font-size: 24px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.key.pressed { background: #a8edba; color: #10171e; }
+#controller-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+}
