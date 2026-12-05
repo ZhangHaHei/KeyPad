@@ -45,4 +45,13 @@ class PadLayoutTest {
         assertEquals(.51f,(a.left+key.x*a.width-a.left)/a.width,.0001f)
         assertEquals(.51f,(b.left+key.x*b.width-b.left)/b.width,.0001f)
     }
+    @Test fun dragUsesOriginalTouchPositionInsteadOfAccumulatingMoves() {
+        val state=LayoutEditorState(PadLayout.default("landscape"))
+        val initial=state.layout.buttons.first().x
+        state.beginDrag("up")
+        state.moveBy(.04f,0f,false)
+        state.moveBy(.06f,0f,false)
+        assertEquals(initial+.06f,state.layout.buttons.first().x,.0001f)
+        state.finishDrag(true)
+    }
 }

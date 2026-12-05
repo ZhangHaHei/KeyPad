@@ -12,8 +12,8 @@ android {
         minSdk = 28
         // M0 is a sideloaded hardware probe. Raise after edge-to-edge/large-screen validation.
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.2.0-drag"
+        versionCode = 4
+        versionName = "0.2.1-drag"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

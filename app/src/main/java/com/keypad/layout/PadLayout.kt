@@ -66,6 +66,12 @@ class LayoutEditorState(initial: PadLayout) {
         val id = dragId ?: return
         layout = layout.move(id,x,y,snap)
     }
+    fun moveBy(deltaX: Float, deltaY: Float, snap: Boolean) {
+        val before = dragStart ?: return
+        val id = dragId ?: return
+        val key = before.buttons.first { it.id == id }
+        layout = before.move(id,key.x+deltaX,key.y+deltaY,snap)
+    }
     fun finishDrag(commit: Boolean) {
         val before = dragStart ?: return
         if (!commit) layout=before else if (before != layout) remember(before)

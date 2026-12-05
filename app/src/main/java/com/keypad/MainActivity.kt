@@ -231,8 +231,10 @@ class MainActivity : Activity() {
         private var selectedId = "up"
         private var activeId: String? = null
         private var activePointer = -1
-        private var offsetX = 0f
-        private var offsetY = 0f
+        private var startTouchX = 0f
+        private var startTouchY = 0f
+        private var startX = 0f
+        private var startY = 0f
         init {
             setBackgroundColor(Color.rgb(25,34,43))
             state.layout.buttons.forEach { item ->
@@ -240,52 +242,61 @@ class MainActivity : Activity() {
                     textSize=if (item.id=="space") 20f else 28f
                     contentDescription="移动 ${item.label}"
                     setOnClickListener { selectedId=item.id; selected(item.id); render() }
-                    @SuppressLint("ClickableViewAccessibility")
-                    setOnTouchListener { view,event ->
-                        when(event.actionMasked) {
-                            MotionEvent.ACTION_DOWN -> {
-                                if (activePointer != -1) return@setOnTouchListener true
-                                if (!state.beginDrag(item.id)) return@setOnTouchListener true
-                                activeId=item.id; activePointer=event.getPointerId(0)
-                                offsetX=event.x
-                                offsetY=event.y
-                                selectedId=item.id; selected(item.id); view.parent.requestDisallowInterceptTouchEvent(true)
-                                render(); true
-                            }
-                            MotionEvent.ACTION_MOVE -> {
-                                val idx=event.findPointerIndex(activePointer)
-                                if (activeId==item.id && idx>=0) {
-                                    val frame=LayoutGeometry.fit(width,height,state.layout.orientation)
-                                    if (frame.width>0 && frame.height>0) {
-                                        val raw=IntArray(2); view.getLocationOnScreen(raw)
-                                        val base=IntArray(2); getLocationOnScreen(base)
-                                        val x=(raw[0]-base[0]+event.getX(idx)-frame.left-offsetX)/frame.width
-                                        val y=(raw[1]-base[1]+event.getY(idx)-frame.top-offsetY)/frame.height
-                                        state.moveTo(x,y,snap); render()
-                                    }
-                                }; true
-                            }
-                            MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_CANCEL -> {
-                                if (activeId==item.id && (event.actionMasked==MotionEvent.ACTION_CANCEL || event.getPointerId(event.actionIndex)==activePointer)) {
-                                    state.finishDrag(event.actionMasked!=MotionEvent.ACTION_CANCEL)
-                                    activeId=null; activePointer=-1; render()
-                                }; true
-                            }
-                            else -> true
-                        }
-                    }
                 }
                 keys[item.id]=key; addView(key)
             }
         }
-        fun render() {
+        // The stationary canvas owns touch coordinates. A moving child would feed its own
+        // translation back into the next MotionEvent and amplify the finger's movement.
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean = true
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val hit=keys.entries.toList().asReversed().firstOrNull { (_,view) ->
+                        event.x >= view.left+view.translationX && event.x < view.right+view.translationX &&
+                            event.y >= view.top+view.translationY && event.y < view.bottom+view.translationY
+                    } ?: return true
+                    if (!state.beginDrag(hit.key)) return true
+                    activeId=hit.key; activePointer=event.getPointerId(0)
+                    startTouchX=event.x; startTouchY=event.y
+                    val startKey=state.layout.buttons.first { it.id==hit.key }
+                    startX=startKey.x; startY=startKey.y
+                    selectedId=hit.key; selected(hit.key); render(false)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val id=activeId ?: return true
+                    val index=event.findPointerIndex(activePointer)
+                    val frame=LayoutGeometry.fit(width,height,state.layout.orientation)
+                    if (index>=0 && frame.width>0 && frame.height>0) {
+                        state.moveBy((event.getX(index)-startTouchX)/frame.width,
+                            (event.getY(index)-startTouchY)/frame.height,snap)
+                        val moved=state.layout.buttons.first { it.id==id }
+                        keys[id]?.apply {
+                            translationX=(moved.x-startX)*frame.width
+                            translationY=(moved.y-startY)*frame.height
+                        }
+                        render(false)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (activeId != null && (event.actionMasked==MotionEvent.ACTION_CANCEL ||
+                            event.getPointerId(event.actionIndex)==activePointer)) {
+                        state.finishDrag(event.actionMasked!=MotionEvent.ACTION_CANCEL)
+                        keys[activeId]?.apply { translationX=0f; translationY=0f }
+                        activeId=null; activePointer=-1; render()
+                    }
+                }
+            }
+            return true
+        }
+        fun render(relayout: Boolean = true) {
             val overlaps=state.layout.overlappingIds()
             state.layout.buttons.forEach { b ->
                 val view=keys[b.id] ?: return@forEach
                 view.backgroundTintList=ColorStateList.valueOf(if (b.id in overlaps) Color.rgb(150,59,62) else if (selectedId==b.id) accent else surface)
                 view.setTextColor(if (selectedId==b.id && b.id !in overlaps) backgroundColor else foregroundColor)
             }
-            requestLayout()
+            if (relayout) requestLayout()
         }
         override fun onMeasure(widthMeasureSpec: Int,heightMeasureSpec: Int) {
             val w=MeasureSpec.getSize(widthMeasureSpec); val h=MeasureSpec.getSize(heightMeasureSpec)
