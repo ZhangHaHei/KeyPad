@@ -6,6 +6,7 @@ body {
   font-family: -apple-system, system-ui, sans-serif;
   background: #10171e;
   color: #eef4f7;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 header { margin-bottom: 16px; padding: 16px 16px 0; }
 h1 { font-size: 22px; letter-spacing: 0.04em; }
@@ -41,7 +42,14 @@ button:active { opacity: 0.8; }
 
 /* 控制器 */
 #controller { position: fixed; inset: 0; display: flex; flex-direction: column; }
-#pad { position: relative; flex: 1; touch-action: none; }
+#pad {
+  position: relative;
+  flex: 1;
+  touch-action: none;
+  margin-top: env(safe-area-inset-top);
+  margin-left: env(safe-area-inset-left);
+  margin-right: env(safe-area-inset-right);
+}
 .key {
   position: absolute;
   display: flex;
@@ -63,10 +71,18 @@ button:active { opacity: 0.8; }
 
 /* 编辑器 */
 #editor { position: fixed; inset: 0; display: flex; flex-direction: column; }
-#editor-toolbar { display: flex; flex-wrap: wrap; align-items: center; padding: 8px 16px 0; }
-#editor-toolbar2 { display: flex; flex-wrap: wrap; align-items: center; padding: 0 16px; }
-#editor-msg { display: block; min-height: 18px; padding: 0 16px; color: #ffb48a; font-size: 13px; }
-#editor-canvas { position: relative; flex: 1; touch-action: none; background: #192229; }
+#editor-toolbar { display: flex; flex-wrap: wrap; align-items: center; padding: 8px calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); }
+#editor-toolbar2 { display: flex; flex-wrap: wrap; align-items: center; padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); }
+#editor-msg { display: block; min-height: 18px; padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); color: #ffb48a; font-size: 13px; }
+#editor-canvas {
+  position: relative;
+  flex: 1;
+  touch-action: none;
+  background: #192229;
+  margin-left: env(safe-area-inset-left);
+  margin-right: env(safe-area-inset-right);
+  margin-bottom: env(safe-area-inset-bottom);
+}
 .edit-key {
   position: absolute;
   display: flex;
