@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var layoutRepository: LayoutRepository
     private var drafts: Map<String, LayoutEditorState> = emptyMap()
     private var displayedDirection = ""
+    private var editorSelectedId = "up"
     private var resumed = false
     private val backgroundColor = Color.rgb(16, 23, 30)
     private val surface = Color.rgb(34, 46, 57)
@@ -260,7 +261,9 @@ class MainActivity : Activity() {
         val state = drafts.getValue(displayedDirection)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val wide = displayedDirection == "landscape"
-        var selected = "up"
+        var selected = editorSelectedId
+        if (state.layout.buttons.none { it.id == selected }) selected = state.layout.buttons.firstOrNull()?.id ?: ""
+        editorSelectedId = selected
         var snap = false
         val body = column().apply { setPadding(dp(12),dp(8),dp(12),dp(12)) }
         val heading = LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
@@ -286,7 +289,7 @@ class MainActivity : Activity() {
         controls.addView(heading)
         val notice = text("拖动键面移动，拖动选中键的右下角调整大小。",14f,muted)
         if (!wide) controls.addView(notice)
-        val canvas = EditPadView(state) { id -> selected=id }
+        val canvas = EditPadView(state, selected) { id -> selected=id; editorSelectedId=id }
         if (wide) {
             body.addView(canvas, LinearLayout.LayoutParams(0, -1, 1f))
             body.addView(ScrollView(this).apply { addView(controls) },
@@ -299,6 +302,15 @@ class MainActivity : Activity() {
         snapButton.setOnClickListener { snap=!snap; canvas.snap=snap; snapButton.text=if (snap) "网格：开" else "网格：关" }
         tools.addView(snapButton, LinearLayout.LayoutParams(0,-2,1f))
         controls.addView(tools)
+        controls.addView(button("添加按键") { pickKey { name ->
+            val w = 0.24f; val h = 0.18f
+            val id = uniqueId(state.layout, name)
+            val (x, y) = freeSpot(state.layout, w, h)
+            if (state.addKey(PadKey(id, KeyCatalog.displayLabel(name), name, x, y, w, h))) {
+                editorSelectedId = id
+                renderEditor()
+            }
+        } })
         val arrows = LinearLayout(this)
         var sizing = false
         fun updateArrows() {
@@ -328,10 +340,38 @@ class MainActivity : Activity() {
         controls.addView(text("选中键右下角可拖动缩放。重叠标红，分开后可保存。",12f,muted))
         setContentView(body)
     }
-    private inner class EditPadView(private val state: LayoutEditorState, private val selected: (String)->Unit) : FrameLayout(this@MainActivity) {
+    private fun pickKey(onPick: (String) -> Unit) {
+        val names = KeyCatalog.usages.keys.sorted()
+        AlertDialog.Builder(this).setTitle("选择按键")
+            .setItems(names.map { KeyCatalog.displayLabel(it) }.toTypedArray()) { _, i -> onPick(names[i]) }
+            .setNegativeButton("取消", null).show()
+    }
+    private fun uniqueId(layout: PadLayout, name: String): String {
+        val base = name.lowercase().replace(Regex("[^a-z0-9]"), "_").ifEmpty { "key" }
+        var id = base
+        var n = 2
+        while (layout.buttons.any { it.id == id }) { id = "$base$n"; n++ }
+        return id
+    }
+    private fun freeSpot(layout: PadLayout, w: Float, h: Float): Pair<Float, Float> {
+        var y = 0.02f
+        while (y + h <= 1f) {
+            var x = 0.02f
+            while (x + w <= 1f) {
+                val overlaps = layout.buttons.any { b ->
+                    x < b.x + b.width && x + w > b.x && y < b.y + b.height && y + h > b.y
+                }
+                if (!overlaps) return x to y
+                x += 0.02f
+            }
+            y += 0.02f
+        }
+        return 0.02f to 0.02f
+    }
+    private inner class EditPadView(private val state: LayoutEditorState, initialSelected: String, private val onSelect: (String)->Unit) : FrameLayout(this@MainActivity) {
         var snap = false
         private val keys = linkedMapOf<String,Button>()
-        private var selectedId = "up"
+        private var selectedId = if (state.layout.buttons.any { it.id == initialSelected }) initialSelected else state.layout.buttons.firstOrNull()?.id ?: ""
         private var activeId: String? = null
         private var activePointer = -1
         private var startTouchX = 0f
@@ -343,7 +383,7 @@ class MainActivity : Activity() {
         private fun handleRadius(key: View) = minOf(dp(9).toFloat(), key.width / 5f, key.height / 5f)
         override fun dispatchDraw(canvas: Canvas) {
             super.dispatchDraw(canvas)
-            val key = keys.getValue(selectedId)
+            val key = keys[selectedId] ?: return
             val radius = handleRadius(key)
             val cx = key.x + key.width - radius - dp(2)
             val cy = key.y + key.height - radius - dp(2)
@@ -375,7 +415,7 @@ class MainActivity : Activity() {
                 val key=button(item.label) {}.apply {
                     textSize=if (item.id=="space") 20f else 28f
                     contentDescription="移动 ${item.label}"
-                    setOnClickListener { selectedId=item.id; selected(item.id); render() }
+                    setOnClickListener { selectedId=item.id; onSelect(item.id); render() }
                 }
                 keys[item.id]=key; addView(key)
             }
@@ -387,7 +427,7 @@ class MainActivity : Activity() {
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    val current = keys.getValue(selectedId)
+                    val current = keys[selectedId] ?: return true
                     val cornerWidth = minOf(dp(36).toFloat(), current.width * .45f)
                     val cornerHeight = minOf(dp(36).toFloat(), current.height * .45f)
                     resizing = event.x in (current.right - cornerWidth)..current.right.toFloat() &&
@@ -401,7 +441,7 @@ class MainActivity : Activity() {
                     startTouchX=event.x; startTouchY=event.y
                     val startKey=state.layout.buttons.first { it.id==id }
                     startX=startKey.x; startY=startKey.y
-                    selectedId=id; selected(id); render(false)
+                    selectedId=id; onSelect(id); render(false)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val id=activeId ?: return true
