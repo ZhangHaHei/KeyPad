@@ -340,6 +340,75 @@ class MainActivity : Activity() {
                     }
                     replyOk(replyProxy, id, JSONObject().put("keys", keys))
                 }
+                "listLayouts" -> {
+                    val arr = JSONArray()
+                    layouts.profiles.keys.sorted().forEach { arr.put(it) }
+                    replyOk(replyProxy, id, JSONObject().put("selected", layouts.selected).put("layouts", arr))
+                }
+                "selectLayout" -> {
+                    val name = payload?.optString("name", "") ?: ""
+                    if (name !in layouts.profiles) replyError(replyProxy, id, "布局不存在")
+                    else if (persist(layouts.copy(selected = name))) replyOk(replyProxy, id, JSONObject())
+                    else replyError(replyProxy, id, "切换失败")
+                }
+                "createLayout" -> {
+                    val name = payload?.optString("name", "")?.trim() ?: ""
+                    val template = payload?.optString("template", "方向键") ?: "方向键"
+                    if (name.isEmpty() || name.length > 40 || name in layouts.profiles) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
+                    else if (persist(LayoutCollection(name, layouts.profiles + (name to templateVariants(template))))) replyOk(replyProxy, id, JSONObject())
+                    else replyError(replyProxy, id, "创建失败")
+                }
+                "copyLayout" -> {
+                    val name = payload?.optString("name", "")?.trim() ?: ""
+                    if (name.isEmpty() || name.length > 40 || name in layouts.profiles) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
+                    else if (persist(LayoutCollection(name, layouts.profiles + (name to layouts.current)))) replyOk(replyProxy, id, JSONObject())
+                    else replyError(replyProxy, id, "复制失败")
+                }
+                "renameLayout" -> {
+                    val name = payload?.optString("name", "")?.trim() ?: ""
+                    if (name.isEmpty() || name.length > 40 || (name != layouts.selected && name in layouts.profiles)) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
+                    else {
+                        val variants = layouts.profiles.getValue(layouts.selected)
+                        val profiles = layouts.profiles - layouts.selected + (name to variants)
+                        if (persist(LayoutCollection(name, profiles))) replyOk(replyProxy, id, JSONObject())
+                        else replyError(replyProxy, id, "重命名失败")
+                    }
+                }
+                "deleteLayout" -> {
+                    if (layouts.profiles.size <= 1) replyError(replyProxy, id, "至少保留一个布局")
+                    else {
+                        val profiles = layouts.profiles - layouts.selected
+                        if (persist(LayoutCollection(profiles.keys.first(), profiles))) replyOk(replyProxy, id, JSONObject())
+                        else replyError(replyProxy, id, "删除失败")
+                    }
+                }
+                "exportLayouts" -> {
+                    try {
+                        val dir = getExternalFilesDir(null) ?: filesDir
+                        val out = File(dir, "keypad-export.json")
+                        out.writeText(LayoutRepository.encodeCollection(layouts))
+                        replyOk(replyProxy, id, JSONObject().put("path", out.absolutePath))
+                    } catch (e: Exception) { replyError(replyProxy, id, "导出失败：${e.message}") }
+                }
+                "importLayouts" -> {
+                    val dir = getExternalFilesDir(null) ?: filesDir
+                    val src = File(dir, "keypad-import.json")
+                    if (!src.exists()) replyError(replyProxy, id, "未找到导入文件：${src.absolutePath}")
+                    else {
+                        try {
+                            val imported = LayoutRepository.decodeCollection(src.readText())
+                            var profiles = layouts.profiles
+                            var selected = layouts.selected
+                            imported.profiles.forEach { (name, variants) ->
+                                val unique = uniqueProfileName(name, profiles)
+                                profiles = profiles + (unique to variants)
+                                if (name == imported.selected) selected = unique
+                            }
+                            if (persist(LayoutCollection(selected, profiles))) replyOk(replyProxy, id, JSONObject())
+                            else replyError(replyProxy, id, "导入失败")
+                        } catch (e: Exception) { replyError(replyProxy, id, "导入失败（文件损坏）") }
+                    }
+                }
                 else -> replyError(replyProxy, id, "未知请求类型：$type")
             }
         } catch (e: Exception) {
