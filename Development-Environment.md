@@ -4,7 +4,7 @@
 > 项目目录：`E:\Code\AiProject\KeyPad`  
 > 便携开发环境：`D:\Coding\KeyPadDev`
 
-本机已经具备 KeyPad 开发所需的 JDK 17、Android SDK 命令行工具、浏览器调试工具和 Windows 蓝牙硬件。工具链采用项目专用的便携配置，不修改原有的系统级 Java 8 环境。当前尚未初始化 Android Gradle 工程，因此还不能执行 APK 构建。
+本机已经具备 KeyPad 开发所需的 JDK 17、Android SDK 命令行工具、浏览器调试工具和 Windows 蓝牙硬件。工具链采用项目专用的便携配置，不修改原有的系统级 Java 8 环境。Android Gradle 工程已初始化，`build.bat` 可完成 APK 构建、JVM 单元测试与 Lint。
 
 ## 1. 主机环境
 
@@ -29,7 +29,7 @@
 | Android SDK Platform | API 36，Revision 2 | `D:\Coding\KeyPadDev\tools\android-sdk\platforms\android-36` | 已安装 |
 | Android SDK Build Tools | 35.0.0 | `D:\Coding\KeyPadDev\tools\android-sdk\build-tools\35.0.0` | 已安装 |
 | Android SDK Licenses | 当前 SDK 所列许可证 | `D:\Coding\KeyPadDev\tools\android-sdk\licenses` | 已接受 |
-| Gradle 依赖缓存 | 空 | `D:\Coding\KeyPadDev\cache\gradle` | 已创建，首次构建时填充 |
+| Gradle 依赖缓存 | 已填充 | `D:\Coding\KeyPadDev\cache\gradle` | Gradle 发行版、AGP、Kotlin 插件与依赖已下载 |
 
 `sdkmanager` 22.0 会提示该命令将由新的 Android CLI 取代，但当前仍可正常查询和安装 SDK 包。后续维护优先采用工具提示的 `android sdk` 命令。
 
@@ -92,30 +92,30 @@ D:\Coding\KeyPadDev\tools\android-sdk\platform-tools\adb.exe
 
 ## 5. 当前项目状态
 
-项目目录目前包含需求与环境文档，尚未形成 Android 工程。
+单模块 Kotlin Android 工程已初始化，可通过 `build.bat` 构建。当前版本 `0.3.1`（`versionCode 7`）。
 
 | 项目组成 | 当前状态 |
 |---|---|
-| `KeyPad-MVP.md` | 已存在 |
-| `Development-Environment.md` | 已创建 |
-| Git 仓库 | 尚未初始化 |
-| `settings.gradle.kts` | 缺失 |
-| 根 `build.gradle.kts` | 缺失 |
-| `app` 模块 | 缺失 |
-| `gradlew` / `gradlew.bat` | 缺失 |
-| Gradle Wrapper | 缺失 |
-| APK 构建 | 尚不可执行 |
+| `settings.gradle.kts` / 根 `build.gradle.kts` | 已存在，`:app` 单模块 |
+| `app` 模块 | 已存在（namespace `com.keypad`） |
+| Gradle Wrapper（`gradlew` / `gradlew.bat`） | 已锁定 8.13 |
+| `local.properties` | 已存在，`sdk.dir` 指向便携 SDK |
+| 构建/安装/预览脚本 | `build.bat`、`install.bat`、`preview.bat` 已就绪 |
+| APK 构建 | 可执行，输出 `app/build/outputs/apk/debug/app-debug.apk` |
+| JVM 单元测试 | 43 项通过，0 失败 |
+| Android Lint | 0 错误 |
 
-初始化工程时建议锁定以下组合：
+已锁定的工具链组合：
 
-| 项目配置 | 建议值 | 说明 |
+| 项目配置 | 当前值 | 说明 |
 |---|---:|---|
 | JDK | 17 | 已安装 |
 | Android Gradle Plugin | 8.13.2 | AGP 8.x 路线 |
 | Gradle Wrapper | 8.13 | 与 AGP 8.13 兼容 |
+| Kotlin | 2.3.10 | Kotlin Gradle 插件 |
 | `compileSdk` | 36 | 对应 SDK 已安装 |
 | `minSdk` | 28 | MVP 固定要求 |
-| `targetSdk` | 初始化工程时确定 | 不应在未核对行为变更前随意提升 |
+| `targetSdk` | 34 | M0 侧载探针；边到边/大屏验证后再提升 |
 
 AGP 8.13 支持 JDK 17、Gradle 8.13 和最高 API 36.1，参见 [Android Gradle Plugin 8.13 官方兼容性说明](https://developer.android.com/build/releases/agp-8-13-0-release-notes)。
 
@@ -128,9 +128,9 @@ AGP 8.13 支持 JDK 17、Gradle 8.13 和最高 API 36.1，参见 [Android Gradle
 | Kotlin/JVM 编译环境 | 就绪 | JDK 17 已验证 |
 | Android SDK 编译资源 | 就绪 | API 36 与 Build Tools 已安装 |
 | ADB 命令 | 就绪 | 仅在便携会话中保证使用新版 |
-| Android APK 构建 | 未就绪 | 需要创建工程和 Gradle Wrapper |
-| USB 真机调试 | 未验证 | 需要连接手机并授权 USB 调试 |
-| Bluetooth HID 真机验证 | 未验证 | 需要 Android 9 以上且支持 HID Device Profile 的手机 |
+| Android APK 构建 | 就绪 | `build.bat` 通过 assembleDebug + testDebugUnitTest + lintDebug |
+| USB 真机调试 | 已授权 | 小米 15（ADB 型号 24129PN74C），Android 17 / API 37 |
+| Bluetooth HID 真机验证 | 已验证 | HID 注册 READY；Windows 已连接并接收输入（0.3.0） |
 | Windows 蓝牙主机测试 | 基础条件就绪 | 电脑蓝牙适配器状态正常 |
 
 ## 7. 磁盘占用
@@ -139,10 +139,10 @@ AGP 8.13 支持 JDK 17、Gradle 8.13 和最高 API 36.1，参见 [Android Gradle
 |---|---:|
 | JDK 17 | 303.3 MB |
 | Android SDK | 428.1 MB |
-| Gradle 缓存 | 0 MB |
-| 工具链合计 | 约 731.4 MB |
+| Gradle 缓存 | 已填充，未重测 |
+| 工具链合计 | 约 731.4 MB（不含 Gradle 缓存） |
 
-下载目录中的两个原始 ZIP 不计入以上占用。首次 Gradle 构建会下载 Gradle 发行版、Android Gradle Plugin、Kotlin 插件和 AndroidX 依赖，Gradle 缓存随后会增长。
+下载目录中的两个原始 ZIP 不计入以上占用。Gradle 发行版、Android Gradle Plugin、Kotlin 插件和 AndroidX 依赖已随构建下载到缓存。
 
 ## 8. 常用验证命令
 
@@ -156,22 +156,25 @@ adb devices -l
 sdkmanager --list_installed
 ```
 
-工程初始化并生成 Gradle Wrapper 后可运行：
+工程已初始化，可直接构建与测试：
 
 ```powershell
 .\gradlew.bat --version
 .\gradlew.bat assembleDebug
 .\gradlew.bat testDebugUnitTest
+.\gradlew.bat lintDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat
 ```
 
+仓库根目录的 `build.bat`、`install.bat`、`preview.bat` 分别封装了构建、安装启动和本地预览的完整流程。
+
 ## 9. 下一步
 
-1. 初始化单模块 Android Kotlin 工程。
-2. 生成并锁定 Gradle Wrapper。
-3. 写入 `local.properties`，将 `sdk.dir` 指向便携 Android SDK。
-4. 完成最小 HID 验证 APK。
-5. 连接 Android 真机，验证 ADB、HID Device Profile 和 Windows 蓝牙键盘连接。
+M0 输入引擎、蓝牙注册/连接、原生五键控制器，以及布局编辑器核心（拖动、缩放、双方向保存）已落地。后续按 [docs/FEATURES.md](docs/FEATURES.md) 的编号推进：
 
-产品范围、架构和验收要求以 [KeyPad-MVP.md](./KeyPad-MVP.md) 为准。
+1. M1：WebView 正式 UI、本地资源加载与安全的 WebMessageListener 桥接。
+2. M2：编辑器补充（按键库添加/删除/改键值 E09–E12）、布局管理（复制/重命名/删除 L03–L05）。
+3. M3：全屏体验、样式定制、Android 15+ 边到边适配、兼容性与两小时稳定性测试。
+
+产品范围、架构和验收要求以 [KeyPad-MVP.md](./KeyPad-MVP.md) 为准；逐项进度见 [docs/PROGRESS.md](docs/PROGRESS.md) 与 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。
