@@ -127,4 +127,21 @@ class PadLayoutTest {
         assertFalse(state.addKey(PadKey("up", "A", "A", .5f, .02f, .2f, .2f)))
         assertEquals(5, state.layout.buttons.size)
     }
+    @Test fun removeKeyDeletesAndUndoRestoresIt() {
+        val state = LayoutEditorState(PadLayout.default("portrait"))
+        assertTrue(state.addKey(PadKey("a", "A", "A", .5f, .02f, .2f, .2f)))
+        val withA = state.layout
+        assertTrue(state.removeKey("a"))
+        assertEquals(PadLayout.default("portrait").buttons, state.layout.buttons)
+        state.undo()
+        assertEquals(withA, state.layout)
+    }
+    @Test fun removeKeyRefusesLastAndUnknownKey() {
+        val single = LayoutEditorState(PadLayout("portrait", listOf(PadKey("up", "↑", "ARROW_UP", .1f, .1f, .2f, .2f))))
+        assertFalse(single.removeKey("up"))
+        assertEquals(1, single.layout.buttons.size)
+        val five = LayoutEditorState(PadLayout.default("portrait"))
+        assertFalse(five.removeKey("nonexistent"))
+        assertEquals(5, five.layout.buttons.size)
+    }
 }

@@ -296,13 +296,14 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(dp(208), -1))
         } else body.addView(canvas, LinearLayout.LayoutParams(-1,0,1f))
         val tools = LinearLayout(this)
-        tools.addView(button("撤销") { state.undo(); canvas.render() }, LinearLayout.LayoutParams(0,-2,1f))
-        tools.addView(button("重置") { state.reset(); canvas.render() }, LinearLayout.LayoutParams(0,-2,1f))
+        tools.addView(button("撤销") { state.undo(); renderEditor() }, LinearLayout.LayoutParams(0,-2,1f))
+        tools.addView(button("重置") { state.reset(); renderEditor() }, LinearLayout.LayoutParams(0,-2,1f))
         val snapButton = button("网格：关") {}
         snapButton.setOnClickListener { snap=!snap; canvas.snap=snap; snapButton.text=if (snap) "网格：开" else "网格：关" }
         tools.addView(snapButton, LinearLayout.LayoutParams(0,-2,1f))
         controls.addView(tools)
-        controls.addView(button("添加按键") { pickKey { name ->
+        val keyRow = LinearLayout(this)
+        keyRow.addView(button("添加按键") { pickKey { name ->
             val w = 0.24f; val h = 0.18f
             val id = uniqueId(state.layout, name)
             val (x, y) = freeSpot(state.layout, w, h)
@@ -310,7 +311,12 @@ class MainActivity : Activity() {
                 editorSelectedId = id
                 renderEditor()
             }
-        } })
+        } }, LinearLayout.LayoutParams(0, -2, 1f))
+        keyRow.addView(button("删除") {
+            if (state.layout.buttons.size <= 1) toast("至少保留一个按键")
+            else if (state.removeKey(selected)) renderEditor()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(keyRow)
         val arrows = LinearLayout(this)
         var sizing = false
         fun updateArrows() {

@@ -111,5 +111,13 @@ class LayoutEditorState(initial: PadLayout) {
         layout = layout.copy(buttons = layout.buttons + key)
         return true
     }
+    fun removeKey(id: String): Boolean {
+        if (layout.buttons.size <= 1) return false
+        if (layout.buttons.none { it.id == id }) return false
+        finishDrag(false)
+        remember(layout)
+        layout = layout.copy(buttons = layout.buttons.filter { it.id != id })
+        return true
+    }
     private fun remember(value: PadLayout) { if (history.size == 50) history.removeFirst(); history.addLast(value) }
 }
