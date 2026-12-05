@@ -54,6 +54,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 仅 debug 构建开启 WebView 远程调试；release 关闭（安全）。
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         connection = ConnectionManager(this) { updateStatus() }
         layoutRepository = LayoutRepository(this)
         layouts = layoutRepository.load()
