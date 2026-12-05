@@ -45,7 +45,7 @@
       <button id="editor-cancel">取消</button>
       <button id="editor-undo">撤销</button>
       <button id="editor-reset">重置</button>
-      <button id="editor-grid">网格：关</button>
+      <button id="editor-grid" aria-pressed="false">网格：关</button>
     </div>
     <div id="editor-toolbar2">
       <button id="editor-add">添加按键</button>
@@ -53,6 +53,16 @@
       <button id="editor-setkey">改键值</button>
       <button id="editor-setlabel">改文字</button>
       <button id="editor-style">外观</button>
+    </div>
+    <div id="editor-fine" role="group" aria-label="微调选中的按键">
+      <select id="fine-mode" aria-label="微调模式">
+        <option value="position">位置微调 · 1%</option>
+        <option value="size">尺寸微调 · 1%</option>
+      </select>
+      <button type="button" data-step="0" disabled></button>
+      <button type="button" data-step="1" disabled></button>
+      <button type="button" data-step="2" disabled></button>
+      <button type="button" data-step="3" disabled></button>
     </div>
     <span id="editor-msg"></span>
     <div id="editor-canvas"></div>

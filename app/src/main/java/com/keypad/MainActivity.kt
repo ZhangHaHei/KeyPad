@@ -203,20 +203,20 @@ class MainActivity : Activity() {
                 }
                 "editorBeginDrag" -> {
                     val keyId = payload?.optString("id", "") ?: ""
-                    val ok = drafts.getValue(orientation()).beginDrag(keyId)
+                    val ok = drafts.getValue(payload!!.getString("orientation")).beginDrag(keyId)
                     replyOk(replyProxy, id, JSONObject().put("ok", ok))
                 }
                 "editorMoveBy" -> {
                     val dx = payload?.optDouble("dx", 0.0)?.toFloat() ?: 0f
                     val dy = payload?.optDouble("dy", 0.0)?.toFloat() ?: 0f
                     val snap = payload?.optBoolean("snap", false) ?: false
-                    val state = drafts.getValue(orientation())
+                    val state = drafts.getValue(payload!!.getString("orientation"))
                     state.moveBy(dx, dy, snap)
                     replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
                 }
                 "editorFinishDrag" -> {
                     val commit = payload?.optBoolean("commit", true) ?: true
-                    val state = drafts.getValue(orientation())
+                    val state = drafts.getValue(payload!!.getString("orientation"))
                     state.finishDrag(commit)
                     replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
                 }
@@ -233,8 +233,25 @@ class MainActivity : Activity() {
                     val dh = payload?.optDouble("dh", 0.0)?.toFloat() ?: 0f
                     val minW = payload?.optDouble("minW", 0.03)?.toFloat() ?: 0.03f
                     val minH = payload?.optDouble("minH", 0.03)?.toFloat() ?: 0.03f
-                    val state = drafts.getValue(orientation())
+                    val state = drafts.getValue(payload!!.getString("orientation"))
                     state.resizeBy(dw, dh, minW, minH)
+                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
+                }
+                "editorStep" -> {
+                    val args = requireNotNull(payload)
+                    val state = drafts.getValue(args.getString("orientation"))
+                    val dx = args.getInt("x")
+                    val dy = args.getInt("y")
+                    require(dx in -1..1 && dy in -1..1 && (dx == 0) != (dy == 0))
+                    val keyId = args.getString("id")
+                    val size = args.getBoolean("size")
+                    val minW = args.getDouble("minW").toFloat()
+                    val minH = args.getDouble("minH").toFloat()
+                    require(minW.isFinite() && minW > 0 && minH.isFinite() && minH > 0)
+                    require(state.beginDrag(keyId)) { "请先结束拖动并选中按键" }
+                    if (size) state.resizeBy(dx * .01f, dy * .01f, minW, minH)
+                    else state.moveBy(dx * .01f, dy * .01f, snap = false)
+                    state.finishDrag(true)
                     replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
                 }
                 "editorUndo" -> {

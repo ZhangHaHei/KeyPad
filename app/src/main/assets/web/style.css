@@ -73,6 +73,20 @@ button:active { opacity: 0.8; }
 #editor { position: fixed; inset: 0; display: flex; flex-direction: column; }
 #editor-toolbar { display: flex; flex-wrap: wrap; align-items: center; padding: 8px calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); }
 #editor-toolbar2 { display: flex; flex-wrap: wrap; align-items: center; padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); }
+#editor-fine {
+  display: flex; align-items: center; gap: 4px;
+  padding: 0 calc(8px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left));
+}
+#editor-fine select, #editor-fine button {
+  min-height: 44px; color: #eef4f7; background: #294353; border: 0; border-radius: 8px;
+  margin: 0; padding: 4px 6px; font: inherit;
+}
+#editor-fine button { flex: 0 1 48px; min-width: 32px; }
+#editor-grid[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #eef4f7; background: #375a45; color: #fff; }
+@media (max-height: 480px), (max-width: 480px) {
+  #editor-toolbar, #editor-toolbar2 { flex-wrap: nowrap; overflow-x: auto; }
+  #editor-toolbar button, #editor-toolbar2 button { flex-shrink: 0; padding: 10px 9px; min-height: 44px; }
+}
 #editor-msg { display: block; min-height: 18px; padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); color: #ffb48a; font-size: 13px; }
 #editor-canvas {
   position: relative;
@@ -94,6 +108,11 @@ button:active { opacity: 0.8; }
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
+}
+#editor-canvas.grid-on {
+  background-image: linear-gradient(to right, #7891a355 1px, transparent 1px),
+                    linear-gradient(to bottom, #7891a355 1px, transparent 1px);
+  background-size: 2.5% 2.5%;
 }
 .edit-key.selected { outline: 2px solid #a8edba; }
 .edit-key-label { pointer-events: none; }
