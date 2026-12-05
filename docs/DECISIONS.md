@@ -34,3 +34,13 @@ Android 12+ 按需请求 CONNECT；用户点可发现时请求 ADVERTISE。不�
 深色背景、淡绿色按下反馈、平台字体和有文字的连接状态。原生触摸目标以 48dp 为基准；浏览器支持 375px 布局和减少动画偏好。原生完整横竖屏、无障碍大字体适配仍需在 M3 扩展测试。
 
 浏览器预览用 Pointer Events + pointer capture；mock 状态仅用于视觉说明。手机中的 Kotlin 状态机才决定真实 HID 报告。主机检测页记录浏览器实际键盘事件，但不能区分物理键盘来源，也不是精确端到端延迟测试。
+
+## M1 WebView 迁移
+
+M0 用原生 View 完成验证后，按 MVP §5 把全部 UI 迁到 WebView + JS 桥：
+
+- **加载**：`WebViewAssetLoader` 以 `https://appassets.androidplatform.net/assets/...` 提供 `assets/web/` 的本地资源，不申请 INTERNET 权限。
+- **桥**：`WebViewCompat.addWebMessageListener` 注册 `window.KeyPadNative`，来源约束为本地虚拟域名、只接受主框架；消息为 JSON `{id, type, payload}`，响应 `{id, ok, payload|error}`。
+- **职责划分**：JS 负责渲染与触摸采集；原生负责 `KeyboardEngine`/`ConnectionManager`/`LayoutEditorState`/`LayoutRepository` 与桥分发。编辑器草稿状态仍在原生（复用 JVM 测试），JS 每次操作后拿回更新后的布局重渲染。
+- **横竖屏**：原生 `onConfigurationChanged` 置空，JS 通过 `resize` 事件重新加载当前方向；编辑器两套草稿分开保留。
+- **原生 UI 删除**：迁移完成后删掉 `showHome`/`renderEditor`/`EditPadView`/`PadView` 等原生 View 代码，`MainActivity` 从约 1100 行降到约 500 行，成为薄薄的 WebView 宿主 + 桥分发器。
