@@ -14,6 +14,7 @@ import android.os.Looper
 import android.os.ResultReceiver
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.view.View
 import android.view.WindowManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -66,6 +67,10 @@ class MainActivity : Activity() {
         drafts = emptyMap()
         connection.engine.closeSession()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyImmersive(false)
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
 
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -158,6 +163,7 @@ class MainActivity : Activity() {
                             replyError(replyProxy, id, "未连接，无法开始控制")
                         } else {
                             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            applyImmersive(true)
                             replyOk(replyProxy, id, JSONObject().put("sessionId", token).put("orientation", direction).put("buttons", buttonsJson(layout)))
                         }
                     }
@@ -180,6 +186,7 @@ class MainActivity : Activity() {
                 "closeController" -> {
                     connection.engine.closeSession()
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    applyImmersive(false)
                     replyOk(replyProxy, id, JSONObject())
                 }
                 "editorLoad" -> {
@@ -489,6 +496,13 @@ class MainActivity : Activity() {
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    @Suppress("DEPRECATION")
+    private fun applyImmersive(immersive: Boolean) {
+        window.decorView.systemUiVisibility = if (immersive)
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        else View.SYSTEM_UI_FLAG_VISIBLE
+    }
 
     private fun vibrate() {
         vibrator?.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE))
