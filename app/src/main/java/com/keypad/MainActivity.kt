@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
@@ -23,11 +24,11 @@ import com.keypad.bluetooth.PairingService
 import com.keypad.keyboard.KeyCatalog
 import com.keypad.keyboard.KeyboardEngine
 import com.keypad.layout.LayoutEditorState
+import com.keypad.layout.LayoutCollection
 import com.keypad.layout.LayoutGeometry
 import com.keypad.layout.LayoutRepository
 import com.keypad.layout.PadKey
 import com.keypad.layout.PadLayout
-import android.content.pm.ActivityInfo
 
 @SuppressLint("SetTextI18n")
 class MainActivity : Activity() {
@@ -37,9 +38,10 @@ class MainActivity : Activity() {
     private var pad: PadView? = null
     private var controlling = false
     private var editing = false
-    private lateinit var layouts: MutableMap<String, PadLayout>
+    private lateinit var layouts: LayoutCollection
     private lateinit var layoutRepository: LayoutRepository
-    private var editState: LayoutEditorState? = null
+    private var drafts: Map<String, LayoutEditorState> = emptyMap()
+    private var displayedDirection = ""
     private var resumed = false
     private val backgroundColor = Color.rgb(16, 23, 30)
     private val surface = Color.rgb(34, 46, 57)
@@ -51,21 +53,20 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         connection = ConnectionManager(this) { updateStatus() }
         layoutRepository = LayoutRepository(this)
-        layouts = layoutRepository.load().toMutableMap()
-        val target = savedInstanceState?.getString("editingOrientation")
-        if (target != null && target in layouts) {
+        layouts = layoutRepository.load()
+        if (savedInstanceState?.getString("editingProfile") == layouts.selected) {
             val draft = savedInstanceState.getString("editorDraft")?.let {
-                runCatching { LayoutRepository.decode(it, validate = false)[target] }.getOrNull()
+                runCatching { LayoutRepository.decode(it, validate = false) }.getOrNull()
             }
-            showEditor(draft ?: layouts.getValue(target))
+            openEditor(draft ?: layouts.current)
         } else showHome()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        editState?.layout?.let { draft ->
-            outState.putString("editingOrientation", draft.orientation)
-            outState.putString("editorDraft", LayoutRepository.encode(layouts + (draft.orientation to draft)))
+        if (editing) {
+            outState.putString("editingProfile", layouts.selected)
+            outState.putString("editorDraft", LayoutRepository.encode(drafts.mapValues { it.value.layout }))
         }
     }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -81,8 +82,7 @@ class MainActivity : Activity() {
         orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(16), dp(24), dp(24)); setBackgroundColor(backgroundColor)
     }
     private fun showHome() {
-        controlling = false; editing = false; editState = null; pad?.clearVisuals(); pad = null
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        controlling = false; editing = false; drafts = emptyMap(); pad?.clearVisuals(); pad = null
         connection.engine.closeSession()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         @Suppress("DEPRECATION")
@@ -91,12 +91,8 @@ class MainActivity : Activity() {
         body.addView(text("KEYPAD  /  M0", 13f, accent).apply { letterSpacing = .16f })
         body.addView(text("把手机变成\n你的控制器。", 32f).apply { setTypeface(null, Typeface.BOLD) })
         body.addView(text("先验证蓝牙，再自由定制。\n五键位置现可拖动并保存。", 16f, muted))
-        val editActions = LinearLayout(this)
-        for ((direction, label) in listOf("landscape" to "编辑横屏布局", "portrait" to "编辑竖屏布局")) {
-            editActions.addView(button(label) { showEditor(layouts.getValue(direction)) },
-                LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        body.addView(editActions)
+        body.addView(button("当前布局 · ${layouts.selected}") { selectLayout() })
+        body.addView(button("编辑布局") { openEditor(layouts.current) })
         layoutRepository.warning?.let { body.addView(text(it, 14f, Color.rgb(255,180,145))) }
         status = text("", 16f, accent).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         body.addView(status)
@@ -116,6 +112,39 @@ class MainActivity : Activity() {
         body.addView(text("本地运行 · 无网络权限 · 无电脑接收端\n${BuildConfig.VERSION_NAME}  /  Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}", 12f, muted))
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(body) })
         updateStatus()
+    }
+    private fun selectLayout() {
+        val names = layouts.profiles.keys.sorted()
+        AlertDialog.Builder(this).setTitle("选择布局")
+            .setItems(names.toTypedArray()) { _, i ->
+                if (persist(layouts.copy(selected = names[i]))) showHome()
+            }
+            .setPositiveButton("新建布局") { _, _ -> createLayout() }
+            .setNegativeButton("取消", null).show()
+    }
+
+    private fun createLayout() {
+        val input = EditText(this).apply { hint = "布局名称"; setSingleLine() }
+        val dialog = AlertDialog.Builder(this).setTitle("新建五键布局").setView(input)
+            .setPositiveButton("创建", null).setNegativeButton("取消", null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = input.text.toString().trim()
+            if (name.isEmpty() || name.length > 40 || name in layouts.profiles) {
+                input.error = "请输入 1 至 40 个字符且未使用的名称"
+            } else if (persist(LayoutCollection(name, layouts.profiles + (name to LayoutRepository.defaults())))) {
+                dialog.dismiss()
+                showHome()
+            }
+        }
+    }
+
+    private fun persist(next: LayoutCollection): Boolean = try {
+        layoutRepository.save(next)
+        layouts = next
+        true
+    } catch (e: Exception) {
+        toast("保存失败：${e.message}")
+        false
     }
     private fun updateStatus() {
         if (!::status.isInitialized) return
@@ -198,22 +227,35 @@ class MainActivity : Activity() {
         toolbar.addView(button("释放全部") { connection.engine.releaseAll(); pad?.clearVisuals() })
         toolbar.addView(button("退出") { showHome() })
         body.addView(toolbar)
-        pad = PadView(token, layoutForCurrentOrientation())
+        displayedDirection = orientation()
+        pad = PadView(token, layouts.current.getValue(displayedDirection))
         body.addView(pad, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(text("按住保持 · 支持多指 · 滑出仍保持原键", 12f, muted))
         setContentView(body)
     }
-    private fun orientation() = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) "landscape" else "portrait"
-    private fun layoutForCurrentOrientation() = layouts[orientation()] ?: PadLayout.default(orientation())
-    private fun showEditor(layout: PadLayout) {
+    private fun orientation() = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "landscape" else "portrait"
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (orientation() == displayedDirection) return
+        if (editing) {
+            drafts[displayedDirection]?.finishDrag(false)
+            renderEditor()
+        } else if (controlling && resumed && hasWindowFocus()) showController()
+    }
+
+    private fun openEditor(variants: Map<String, PadLayout>) {
         connection.engine.closeSession()
         editing = true
+        drafts = variants.mapValues { LayoutEditorState(it.value) }
+        renderEditor()
+    }
+
+    private fun renderEditor() {
+        displayedDirection = orientation()
+        val state = drafts.getValue(displayedDirection)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val wide = layout.orientation == "landscape"
-        requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-        val state = LayoutEditorState(layout)
-        editState = state
+        val wide = displayedDirection == "landscape"
         var selected = "up"
         var snap = false
         val body = column().apply { setPadding(dp(12),dp(8),dp(12),dp(12)) }
@@ -221,11 +263,13 @@ class MainActivity : Activity() {
         heading.addView(text("布局编辑 · ${if (state.layout.orientation == "landscape") "横屏" else "竖屏"}",20f,accent), LinearLayout.LayoutParams(0,-2,1f))
         heading.addView(button("取消") { showHome() })
         heading.addView(button("保存") {
-            val error = state.layout.validate()
-            if (error != null) { toast(error); return@button }
-            val replacement = layouts.toMutableMap().apply { put(state.layout.orientation,state.layout) }
-            try { layoutRepository.save(replacement); layouts=replacement; showHome(); toast("布局已保存") }
-            catch (e: Exception) { toast("保存失败：${e.message}") }
+            val variants = drafts.mapValues { it.value.layout }
+            for ((direction, layout) in variants) {
+                val error = layout.validate() ?: continue
+                toast("${if (direction == "landscape") "横屏" else "竖屏"}：$error")
+                return@button
+            }
+            if (persist(layouts.replaceCurrent(variants))) { showHome(); toast("横竖屏布局已保存") }
         })
         // Put editing controls beside the canvas when height is limited.
         val controls = if (wide) LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } else body
@@ -432,9 +476,12 @@ class MainActivity : Activity() {
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus && ::connection.isInitialized) {
-            connection.engine.closeSession()
-            if (controlling) showHome()
+        if (::connection.isInitialized && controlling) {
+            if (!hasFocus) {
+                connection.engine.closeSession()
+                pad?.clearVisuals()
+            } else if (resumed && connection.engine.connected &&
+                (connection.engine.session == null || displayedDirection != orientation())) showController()
         }
     }
     @Deprecated("M0 uses platform Activity back navigation")

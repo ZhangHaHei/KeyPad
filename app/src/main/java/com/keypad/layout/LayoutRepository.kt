@@ -7,22 +7,55 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
 
+data class LayoutCollection(
+    val selected: String,
+    val profiles: Map<String, Map<String, PadLayout>>
+) {
+    val current get() = profiles.getValue(selected)
+    fun replaceCurrent(variants: Map<String, PadLayout>) =
+        copy(profiles = profiles + (selected to variants))
+}
+
 class LayoutRepository(context: Context) {
     private val file = AtomicFile(File(context.filesDir, "five-key-layouts.json"))
     var warning: String? = null
         private set
-    fun load(): Map<String, PadLayout> = try {
-        decode(file.openRead().bufferedReader().use { it.readText() }, validate = true)
-    } catch (_: FileNotFoundException) { defaults() }
-      catch (_: Exception) { warning="布局文件损坏，暂时使用默认布局；保存可修复"; defaults() }
-    fun save(layouts: Map<String, PadLayout>) {
-        require(layouts.keys == defaults().keys) { "布局方向不完整" }
-        layouts.forEach { (orientation, layout) ->
-            require(orientation == layout.orientation) { "布局方向不一致" }
-            require(layout.validate() == null) { layout.validate() ?: "无效布局" }
+    private fun single(variants: Map<String, PadLayout> = defaults()) =
+        LayoutCollection("默认五键", mapOf("默认五键" to variants))
+
+    fun load(): LayoutCollection = try {
+        val raw = file.openRead().bufferedReader().use { it.readText() }
+        val root = JSONObject(raw)
+        when (root.getInt("version")) {
+            1 -> single(decode(raw, validate = true))
+            2 -> {
+                val entries = root.getJSONObject("profiles")
+                val profiles = entries.keys().asSequence().associateWith { name ->
+                    decode(entries.getJSONObject(name).toString(), validate = true)
+                }
+                val selected = root.getString("selected")
+                require(selected in profiles)
+                LayoutCollection(selected, profiles)
+            }
+            else -> error("不支持的布局版本")
         }
+    } catch (_: FileNotFoundException) { single() }
+      catch (_: Exception) { warning="布局文件损坏，暂时使用默认布局；保存可修复"; single() }
+
+    fun save(collection: LayoutCollection) {
+        require(collection.selected in collection.profiles)
+        val entries = JSONObject()
+        collection.profiles.forEach { (name, variants) ->
+            require(variants.keys == setOf("portrait", "landscape")) { "布局方向不完整" }
+            variants.forEach { (direction, layout) ->
+                require(direction == layout.orientation) { "布局方向不一致" }
+                require(layout.validate() == null) { layout.validate() ?: "无效布局" }
+            }
+            entries.put(name, JSONObject(encode(variants)))
+        }
+        val data = JSONObject().put("version", 2).put("selected", collection.selected).put("profiles", entries)
         val stream = file.startWrite()
-        try { stream.write(encode(layouts).toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }
+        try { stream.write(data.toString().toByteArray(Charsets.UTF_8)); file.finishWrite(stream); warning = null }
         catch (e: Exception) { file.failWrite(stream); throw e }
     }
     companion object {

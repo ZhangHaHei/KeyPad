@@ -12,7 +12,8 @@
         android:theme="@style/AppTheme" android:supportsRtl="true">
         <service android:name=".bluetooth.PairingService" android:exported="false"
             android:foregroundServiceType="connectedDevice" android:stopWithTask="true" />
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
