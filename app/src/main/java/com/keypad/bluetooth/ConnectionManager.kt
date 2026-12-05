@@ -37,6 +37,7 @@ class ConnectionManager(private val context: Context, private val changed: () ->
         handler.post { fail("报告发送失败，已清空按键；请重新连接") }
     }
     val connectedName: String get() = guarded("读取设备名称失败", "") { host?.name ?: host?.address ?: "" }
+    val connectedAddress: String get() = guarded("读取设备地址失败", "") { host?.address ?: "" }
     fun hasPermission(): Boolean = Build.VERSION.SDK_INT < 31 ||
         context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
