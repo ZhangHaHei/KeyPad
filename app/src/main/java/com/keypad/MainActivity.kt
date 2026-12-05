@@ -143,6 +143,16 @@ class MainActivity : Activity() {
     private fun replyError(replyProxy: JavaScriptReplyProxy, id: String, error: String) =
         replyProxy.postMessage(JSONObject().put("id", id).put("ok", false).put("error", error).toString())
 
+    private fun buttonsJson(layout: PadLayout): JSONArray {
+        val arr = JSONArray()
+        layout.buttons.forEach { b ->
+            arr.put(JSONObject().put("id", b.id).put("label", b.label).put("key", b.key)
+                .put("x", b.x.toDouble()).put("y", b.y.toDouble())
+                .put("width", b.width.toDouble()).put("height", b.height.toDouble()))
+        }
+        return arr
+    }
+
     private fun handleBridge(json: String, replyProxy: JavaScriptReplyProxy) {
         try {
             val root = JSONObject(json)
@@ -218,6 +228,52 @@ class MainActivity : Activity() {
                 }
                 "closeController" -> {
                     connection.engine.closeSession()
+                    replyOk(replyProxy, id, JSONObject())
+                }
+                "editorLoad" -> {
+                    if (!editing) {
+                        connection.engine.closeSession()
+                        editing = true
+                        drafts = layouts.current.mapValues { LayoutEditorState(it.value) }
+                    }
+                    val state = drafts.getValue(orientation())
+                    replyOk(replyProxy, id, JSONObject().put("orientation", orientation())
+                        .put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                }
+                "editorBeginDrag" -> {
+                    val keyId = payload?.optString("id", "") ?: ""
+                    val ok = drafts.getValue(orientation()).beginDrag(keyId)
+                    replyOk(replyProxy, id, JSONObject().put("ok", ok))
+                }
+                "editorMoveBy" -> {
+                    val dx = payload?.optDouble("dx", 0.0)?.toFloat() ?: 0f
+                    val dy = payload?.optDouble("dy", 0.0)?.toFloat() ?: 0f
+                    val snap = payload?.optBoolean("snap", false) ?: false
+                    val state = drafts.getValue(orientation())
+                    state.moveBy(dx, dy, snap)
+                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
+                }
+                "editorFinishDrag" -> {
+                    val commit = payload?.optBoolean("commit", true) ?: true
+                    val state = drafts.getValue(orientation())
+                    state.finishDrag(commit)
+                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                }
+                "editorSave" -> {
+                    val variants = drafts.mapValues { it.value.layout }
+                    val error = variants.values.mapNotNull { it.validate() }.firstOrNull()
+                    if (error != null) {
+                        replyError(replyProxy, id, error)
+                    } else if (persist(layouts.replaceCurrent(variants))) {
+                        editing = false; drafts = emptyMap()
+                        replyOk(replyProxy, id, JSONObject())
+                    } else {
+                        replyError(replyProxy, id, "保存失败")
+                    }
+                }
+                "editorCancel" -> {
+                    editing = false
+                    drafts = emptyMap()
                     replyOk(replyProxy, id, JSONObject())
                 }
                 else -> replyError(replyProxy, id, "未知请求类型：$type")
