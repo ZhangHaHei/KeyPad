@@ -217,7 +217,9 @@ class MainActivity : Activity() {
         } else toast("权限未授权，可以再次点击启用或到系统设置授权")
     }
     private fun showController() {
-        val token = connection.engine.openSession(KeyCatalog.fiveKeys) ?: return
+        val direction = orientation()
+        val layout = layouts.current.getValue(direction)
+        val token = connection.engine.openSession(layout.buttons.associate { it.id to KeyCatalog.usages.getValue(it.key) }) ?: return
         stopPairing()
         controlling = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -229,8 +231,8 @@ class MainActivity : Activity() {
         toolbar.addView(button("释放全部") { connection.engine.releaseAll(); pad?.clearVisuals() })
         toolbar.addView(button("退出") { showHome() })
         body.addView(toolbar)
-        displayedDirection = orientation()
-        pad = PadView(token, layouts.current.getValue(displayedDirection))
+        displayedDirection = direction
+        pad = PadView(token, layout)
         body.addView(pad, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(text("按住保持 · 支持多指 · 滑出仍保持原键", 12f, muted))
         setContentView(body)
@@ -465,17 +467,18 @@ class MainActivity : Activity() {
     private inner class PadView(private val token: Long, private val layout: PadLayout) : android.widget.FrameLayout(this@MainActivity) {
         private val keys = linkedMapOf<String, Button>()
         private val touches = mutableMapOf<Int, String>()
+        private val mapping = layout.buttons.associate { it.id to KeyCatalog.usages.getValue(it.key) }
         init {
             isMotionEventSplittingEnabled = true
-            layout.buttons.forEach { item ->
+            layout.buttons.forEachIndexed { index, item ->
                 val id=item.id; val label=item.label
                 val key = button(label) {}.apply {
                     textSize = if (id == "space") 24f else 32f
-                    contentDescription = mapOf("up" to "方向上", "left" to "方向左", "down" to "方向下", "right" to "方向右", "space" to "空格")[id]
+                    contentDescription = mapOf("up" to "方向上", "left" to "方向左", "down" to "方向下", "right" to "方向右", "space" to "空格")[id] ?: item.label
                     setPadding(0, 0, 0, 0)
                     // Accessibility activation is a short, bounded tap, never a latched key.
                     setOnClickListener {
-                        val pointer = 10000 + KeyCatalog.fiveKeys.keys.indexOf(id)
+                        val pointer = 10000 + index
                         connection.engine.down(token, pointer, id)
                         postDelayed({ connection.engine.up(token, pointer); paintKeys() }, 80)
                         paintKeys()
@@ -504,7 +507,7 @@ class MainActivity : Activity() {
         }
         private fun paintKeys() {
             keys.forEach { (id, key) ->
-                val pressed = KeyCatalog.fiveKeys[id] in connection.engine.pressedUsages
+                val pressed = mapping[id] in connection.engine.pressedUsages
                 key.isPressed = pressed
                 key.backgroundTintList = ColorStateList.valueOf(if (pressed) accent else surface)
                 key.setTextColor(if (pressed) backgroundColor else foregroundColor)

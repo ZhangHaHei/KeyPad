@@ -70,7 +70,7 @@ class LayoutRepository(context: Context) {
             require(raw.length < 64_000) { "布局文件过大" }
             val root=JSONObject(raw); require(root.getInt("version")==1) { "不支持的布局版本" }
             return defaults().keys.associateWith { orientation ->
-                val a=root.getJSONArray(orientation); require(a.length()==5)
+                val a=root.getJSONArray(orientation)
                 PadLayout(orientation, (0 until a.length()).map { index ->
                     val b=a.getJSONObject(index)
                     PadKey(b.getString("id"),b.getString("label"),b.getString("key"),b.getDouble("x").toFloat(),

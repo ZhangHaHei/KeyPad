@@ -9,9 +9,11 @@ data class PadKey(val id: String, val label: String, val key: String,
 data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
     fun validate(): String? {
         if (orientation !in listOf("portrait", "landscape")) return "布局方向无效"
-        if (buttons.map { it.id }.toSet() != KeyCatalog.fiveKeys.keys || buttons.size != 5) return "五键布局数据不完整"
+        if (buttons.isEmpty()) return "布局至少需要一个按键"
+        if (buttons.map { it.id }.toSet().size != buttons.size) return "按键 ID 重复"
         for (b in buttons) {
-            if (KeyCatalog.usages[b.key] != KeyCatalog.fiveKeys[b.id]) return "按键映射无效"
+            if (b.id.isBlank() || b.id.length > 40) return "按键 ID 无效"
+            if (KeyCatalog.usages[b.key] == null) return "按键映射无效"
             if (b.label.isBlank() || b.label.length > 24) return "按键名称无效"
             if (listOf(b.x,b.y,b.width,b.height).any { !it.isFinite() } || b.width <= 0 || b.height <= 0 ||
                 b.x < 0 || b.y < 0 || b.x+b.width > 1.00001f || b.y+b.height > 1.00001f) return "按键超出画布"
