@@ -276,6 +276,70 @@ class MainActivity : Activity() {
                     drafts = emptyMap()
                     replyOk(replyProxy, id, JSONObject())
                 }
+                "editorResizeBy" -> {
+                    val dw = payload?.optDouble("dw", 0.0)?.toFloat() ?: 0f
+                    val dh = payload?.optDouble("dh", 0.0)?.toFloat() ?: 0f
+                    val minW = payload?.optDouble("minW", 0.03)?.toFloat() ?: 0.03f
+                    val minH = payload?.optDouble("minH", 0.03)?.toFloat() ?: 0.03f
+                    val state = drafts.getValue(orientation())
+                    state.resizeBy(dw, dh, minW, minH)
+                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
+                }
+                "editorUndo" -> {
+                    val state = drafts.getValue(orientation())
+                    state.undo()
+                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                }
+                "editorReset" -> {
+                    val state = drafts.getValue(orientation())
+                    state.reset()
+                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                }
+                "editorAddKey" -> {
+                    val keyName = payload?.optString("key", "") ?: ""
+                    if (KeyCatalog.usages[keyName] == null) {
+                        replyError(replyProxy, id, "未知按键：$keyName")
+                    } else {
+                        val state = drafts.getValue(orientation())
+                        val w = 0.24f; val h = 0.18f
+                        val keyId = uniqueId(state.layout, keyName)
+                        val (x, y) = freeSpot(state.layout, w, h)
+                        if (state.addKey(PadKey(keyId, KeyCatalog.displayLabel(keyName), keyName, x, y, w, h))) {
+                            replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                        } else replyError(replyProxy, id, "添加失败")
+                    }
+                }
+                "editorRemove" -> {
+                    val keyId = payload?.optString("id", "") ?: ""
+                    val state = drafts.getValue(orientation())
+                    if (state.removeKey(keyId)) {
+                        replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                    } else replyError(replyProxy, id, "删除失败（至少保留一个按键）")
+                }
+                "editorSetKey" -> {
+                    val keyId = payload?.optString("id", "") ?: ""
+                    val keyName = payload?.optString("key", "") ?: ""
+                    val state = drafts.getValue(orientation())
+                    if (state.setKeyValue(keyId, keyName)) {
+                        state.setLabel(keyId, KeyCatalog.displayLabel(keyName))
+                        replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
+                    } else replyError(replyProxy, id, "改键值失败")
+                }
+                "editorSetLabel" -> {
+                    val keyId = payload?.optString("id", "") ?: ""
+                    val label = payload?.optString("label", "") ?: ""
+                    val state = drafts.getValue(orientation())
+                    if (state.setLabel(keyId, label)) {
+                        replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
+                    } else replyError(replyProxy, id, "改文字失败（1-24 个字符）")
+                }
+                "listKeys" -> {
+                    val keys = JSONArray()
+                    KeyCatalog.usages.keys.sorted().forEach { name ->
+                        keys.put(JSONObject().put("name", name).put("label", KeyCatalog.displayLabel(name)))
+                    }
+                    replyOk(replyProxy, id, JSONObject().put("keys", keys))
+                }
                 else -> replyError(replyProxy, id, "未知请求类型：$type")
             }
         } catch (e: Exception) {
