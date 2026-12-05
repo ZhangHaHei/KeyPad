@@ -102,6 +102,11 @@ class PadLayoutTest {
         assertNull(PadLayout.empty("portrait").validate())
         assertTrue(PadLayout.empty("landscape").buttons.isEmpty())
     }
+    @Test fun readingTemplateIsValid() {
+        assertNull(PadLayout.reading("portrait").validate())
+        assertNull(PadLayout.reading("landscape").validate())
+        assertEquals(listOf("page_up", "page_down"), PadLayout.reading("portrait").buttons.map { it.id })
+    }
     @Test fun resetRestoresBaselineNotHardcodedDefault() {
         val wasd = PadLayout.wasd("portrait")
         val state = LayoutEditorState(wasd)
