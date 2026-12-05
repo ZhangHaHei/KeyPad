@@ -52,7 +52,21 @@ class MainActivity : Activity() {
         connection = ConnectionManager(this) { updateStatus() }
         layoutRepository = LayoutRepository(this)
         layouts = layoutRepository.load().toMutableMap()
-        showHome()
+        val target = savedInstanceState?.getString("editingOrientation")
+        if (target != null && target in layouts) {
+            val draft = savedInstanceState.getString("editorDraft")?.let {
+                runCatching { LayoutRepository.decode(it, validate = false)[target] }.getOrNull()
+            }
+            showEditor(draft ?: layouts.getValue(target))
+        } else showHome()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        editState?.layout?.let { draft ->
+            outState.putString("editingOrientation", draft.orientation)
+            outState.putString("editorDraft", LayoutRepository.encode(layouts + (draft.orientation to draft)))
+        }
     }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun text(value: String, size: Float = 16f, color: Int = foregroundColor) = TextView(this).apply {
@@ -77,6 +91,12 @@ class MainActivity : Activity() {
         body.addView(text("KEYPAD  /  M0", 13f, accent).apply { letterSpacing = .16f })
         body.addView(text("把手机变成\n你的控制器。", 32f).apply { setTypeface(null, Typeface.BOLD) })
         body.addView(text("先验证蓝牙，再自由定制。\n五键位置现可拖动并保存。", 16f, muted))
+        val editActions = LinearLayout(this)
+        for ((direction, label) in listOf("landscape" to "编辑横屏布局", "portrait" to "编辑竖屏布局")) {
+            editActions.addView(button(label) { showEditor(layouts.getValue(direction)) },
+                LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        body.addView(editActions)
         layoutRepository.warning?.let { body.addView(text(it, 14f, Color.rgb(255,180,145))) }
         status = text("", 16f, accent).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         body.addView(status)
@@ -87,7 +107,6 @@ class MainActivity : Activity() {
             setTextColor(backgroundColor); backgroundTintList = ColorStateList.valueOf(accent)
         }
         body.addView(enter)
-        body.addView(button("编辑五键布局（无需蓝牙连接）") { showEditor() })
         val row = LinearLayout(this)
         row.addView(button("系统蓝牙设置") { launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(button("断开连接") { stopPairing(); connection.disconnect() }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -186,11 +205,14 @@ class MainActivity : Activity() {
     }
     private fun orientation() = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) "landscape" else "portrait"
     private fun layoutForCurrentOrientation() = layouts[orientation()] ?: PadLayout.default(orientation())
-    private fun showEditor() {
+    private fun showEditor(layout: PadLayout) {
         connection.engine.closeSession()
         editing = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val state = LayoutEditorState(layoutForCurrentOrientation())
+        val wide = layout.orientation == "landscape"
+        requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        val state = LayoutEditorState(layout)
         editState = state
         var selected = "up"
         var snap = false
@@ -205,24 +227,36 @@ class MainActivity : Activity() {
             try { layoutRepository.save(replacement); layouts=replacement; showHome(); toast("布局已保存") }
             catch (e: Exception) { toast("保存失败：${e.message}") }
         })
-        body.addView(heading)
+        // Put editing controls beside the canvas when height is limited.
+        val controls = if (wide) LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } else body
+        if (wide) {
+            body.orientation = LinearLayout.HORIZONTAL
+            heading.orientation = LinearLayout.VERTICAL
+            heading.getChildAt(0).layoutParams = LinearLayout.LayoutParams(-1, -2)
+            for (i in 1 until heading.childCount) heading.getChildAt(i).layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        controls.addView(heading)
         val notice = text("拖动按键改变位置。编辑期间不发送蓝牙按键。",14f,muted)
-        body.addView(notice)
+        if (!wide) controls.addView(notice)
         val canvas = EditPadView(state) { id -> selected=id }
-        body.addView(canvas, LinearLayout.LayoutParams(-1,0,1f))
+        if (wide) {
+            body.addView(canvas, LinearLayout.LayoutParams(0, -1, 1f))
+            body.addView(ScrollView(this).apply { addView(controls) },
+                LinearLayout.LayoutParams(dp(208), -1))
+        } else body.addView(canvas, LinearLayout.LayoutParams(-1,0,1f))
         val tools = LinearLayout(this)
         tools.addView(button("撤销") { state.undo(); canvas.render() }, LinearLayout.LayoutParams(0,-2,1f))
         tools.addView(button("重置") { state.reset(); canvas.render() }, LinearLayout.LayoutParams(0,-2,1f))
         val snapButton = button("网格：关") {}
         snapButton.setOnClickListener { snap=!snap; canvas.snap=snap; snapButton.text=if (snap) "网格：开" else "网格：关" }
         tools.addView(snapButton, LinearLayout.LayoutParams(0,-2,1f))
-        body.addView(tools)
+        controls.addView(tools)
         val arrows = LinearLayout(this)
         listOf("←" to (-.01f to 0f),"↑" to (0f to -.01f),"↓" to (0f to .01f),"→" to (.01f to 0f)).forEach { (label,delta) ->
             arrows.addView(button(label) { state.nudge(selected,delta.first,delta.second); canvas.render() },LinearLayout.LayoutParams(0,-2,1f))
         }
-        body.addView(arrows)
-        body.addView(text("点选按键后可用箭头微调。红色表示重叠，需移开才能保存。横竖屏布局分别保存。",12f,muted))
+        controls.addView(arrows)
+        controls.addView(text("点选按键后可用箭头微调。红色表示重叠，需移开才能保存。横竖屏布局分别保存。",12f,muted))
         setContentView(body)
     }
     private inner class EditPadView(private val state: LayoutEditorState, private val selected: (String)->Unit) : FrameLayout(this@MainActivity) {
