@@ -6,7 +6,7 @@
 
 KeyPad 把 Android 手机变成一块**离线蓝牙 HID 键盘**，向 Windows 电脑发送键盘报告——电脑无需接收端软件、无需网络。手机注册标准 boot-keyboard HID 描述符，通过 `BluetoothHidDevice` 发送 8 字节报告。
 
-项目目前处于 **M0（原生 UI）** 阶段：单 `Activity` 应用，界面用平台 `View` 搭建（还没有 WebView 和 JS 桥）。包含配对/状态主页、五键控制器（方向键 + Space），以及可拖动/缩放按键、按方向保存布局的布局编辑器。当前版本 `0.3.1`（`versionCode 7`）。
+项目目前处于 **M0（原生 UI）** 阶段：单 `Activity` 应用，界面用平台 `View` 搭建（还没有 WebView 和 JS 桥）。包含配对/状态主页、五键控制器（方向键 + Space），以及可拖动/缩放按键、按方向保存布局的布局编辑器。当前版本 `0.4.0`（`versionCode 8`）。
 
 界面文案和文档是**中文**；代码和注释是英文。`KeyPad-MVP.md` 设计文档描述的 WebView + JS 桥接架构是 M1+ 的目标——当前代码**尚未**达到那一步。
 
@@ -82,7 +82,7 @@ adb logcat -s KeyPadHid AndroidRuntime
 
 ## 约定
 
-- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `7` / `0.3.1`）。
+- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `8` / `0.4.0`）。
 - `targetSdk` 有意保持 `34`（M0 是侧载硬件探针）；未经边到边/大屏行为验证不要提升。
 - 无 `INTERNET` 权限，暂不使用 Node/npm/WebView；运行时依赖仅为 Kotlin 标准库 + Android 平台 API，`junit:4.13.2` 仅用于测试。
 - 不记录输入内容（隐私）；日志只在 `KeyPadHid` 标签下输出状态/连接转换。
