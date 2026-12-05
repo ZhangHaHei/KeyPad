@@ -6,6 +6,15 @@ async function refreshStatus() {
   try {
     const s = await Bridge.call('getStatus');
     el.textContent = s.state + '\n' + s.detail;
+    const warn = document.getElementById('home-warning');
+    if (warn) {
+      if (s.keyCount === 0) {
+        warn.hidden = false;
+        warn.textContent = '⚠ 当前布局是空白的，还没有任何按键。请先点「编辑布局」添加按键，再进入控制器。';
+      } else {
+        warn.hidden = true;
+      }
+    }
   } catch (e) {
     el.textContent = '错误：' + e.message;
   }

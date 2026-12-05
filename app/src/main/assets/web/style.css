@@ -23,6 +23,16 @@ main { padding: 0 16px; }
   margin-bottom: 12px;
   color: #a8edba;
 }
+.warning {
+  background: #5a3230;
+  color: #ffd0c8;
+  border: 1px solid #ff8a7a;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 8px 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
 button {
   background: #a8edba;
   color: #10171e;

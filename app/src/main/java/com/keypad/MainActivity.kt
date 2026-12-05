@@ -118,7 +118,11 @@ class MainActivity : Activity() {
             val type = root.getString("type")
             val payload = root.optJSONObject("payload")
             when (type) {
-                "getStatus" -> replyOk(replyProxy, id, JSONObject().put("state", connection.state.name).put("detail", connection.detail).put("vibrate", vibrateEnabled))
+                "getStatus" -> {
+                    val layout = layouts.current.getValue(orientation())
+                    replyOk(replyProxy, id, JSONObject().put("state", connection.state.name).put("detail", connection.detail)
+                        .put("vibrate", vibrateEnabled).put("keyCount", layout.buttons.size))
+                }
                 "enable" -> { enable(); replyOk(replyProxy, id, JSONObject()) }
                 "discoverable" -> { discoverable(); replyOk(replyProxy, id, JSONObject()) }
                 "listPairedDevices" -> {
