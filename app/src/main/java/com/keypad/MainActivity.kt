@@ -117,13 +117,17 @@ class MainActivity : Activity() {
         updateStatus()
     }
     private fun manageLayouts() {
+        val names = layouts.profiles.keys.sorted()
         val dialog = AlertDialog.Builder(this).setTitle("布局管理").setNegativeButton("取消", null).create()
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
-        layouts.profiles.keys.sorted().forEach { name ->
-            box.addView(button(if (name == layouts.selected) "$name · 当前" else name) {
-                if (persist(layouts.copy(selected = name))) { dialog.dismiss(); showHome() }
-            }, LinearLayout.LayoutParams(-1, -2))
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val list = ListView(dialog.context).apply {
+            adapter = ArrayAdapter(dialog.context, android.R.layout.simple_list_item_1,
+                names.map { if (it == layouts.selected) "$it · 当前" else it })
+            setOnItemClickListener { _, _, position, _ ->
+                if (persist(layouts.copy(selected = names[position]))) { dialog.dismiss(); showHome() }
+            }
         }
+        box.addView(list, LinearLayout.LayoutParams(-1, dp(52) * names.size.coerceIn(1, 6)))
         val actions = LinearLayout(this)
         box.addView(actions, LinearLayout.LayoutParams(-1, -2))
         actions.addView(button("新建") { dialog.dismiss(); createLayout() }, LinearLayout.LayoutParams(0, -2, 1f))
