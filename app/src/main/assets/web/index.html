@@ -20,6 +20,7 @@
         <button id="discoverable">让电脑发现手机（120 秒）</button>
         <button id="list-devices">选择已配对电脑</button>
         <div id="devices" class="devices"></div>
+        <button id="edit-layout">编辑布局</button>
         <div class="row">
           <button id="disconnect">断开连接</button>
           <button id="enter-controller">进入控制器</button>
@@ -34,8 +35,17 @@
       <button id="exit-controller">退出</button>
     </div>
   </div>
+  <div id="editor" hidden>
+    <div id="editor-toolbar">
+      <button id="editor-save">保存</button>
+      <button id="editor-cancel">取消</button>
+      <span id="editor-msg"></span>
+    </div>
+    <div id="editor-canvas"></div>
+  </div>
   <script src="bridge.js"></script>
   <script src="controller.js"></script>
+  <script src="editor.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

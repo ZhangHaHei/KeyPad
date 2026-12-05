@@ -64,6 +64,7 @@ document.getElementById('discoverable').addEventListener('click', discoverable);
 document.getElementById('list-devices').addEventListener('click', listDevices);
 document.getElementById('disconnect').addEventListener('click', disconnectDevice);
 document.getElementById('enter-controller').addEventListener('click', () => Controller.enter());
+document.getElementById('edit-layout').addEventListener('click', () => Editor.enter());
 
 startPolling();
 refreshStatus();
