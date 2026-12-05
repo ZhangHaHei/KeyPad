@@ -71,7 +71,29 @@ class PadLayoutTest {
     @Test fun rejectsUnknownKeyAndNonFiniteCoordinates() {
         val original=PadLayout.default("portrait")
         assertEquals(original,original.move("up",Float.NaN,.1f))
-        assertNotNull(original.copy(buttons=original.buttons.map { if(it.id=="up") it.copy(key="SPACE") else it }).validate())
+        assertNotNull(original.copy(buttons=original.buttons.map { if(it.id=="up") it.copy(key="NOT_A_KEY") else it }).validate())
+    }
+    @Test fun arbitraryNumberOfKeysWithValidUsagesIsAllowed() {
+        val layout = PadLayout("portrait", listOf(
+            PadKey("a", "A", "A", .1f, .1f, .2f, .2f),
+            PadKey("b", "B", "B", .4f, .1f, .2f, .2f)
+        ))
+        assertNull(layout.validate())
+    }
+    @Test fun remappingAKeyToAnotherUsageIsAllowed() {
+        val remapped = PadLayout.default("portrait").copy(
+            buttons = PadLayout.default("portrait").buttons.map {
+                if (it.id == "up") it.copy(key = "ENTER") else it
+            })
+        assertNull(remapped.validate())
+    }
+    @Test fun emptyLayoutAndDuplicateIdsAreRejected() {
+        assertNotNull(PadLayout("portrait", emptyList()).validate())
+        val dup = PadLayout.default("portrait").copy(
+            buttons = PadLayout.default("portrait").buttons.map {
+                if (it.id == "up") it.copy(id = "space") else it
+            })
+        assertNotNull(dup.validate())
     }
     @Test fun sameNormalizedPositionSurvivesCanvasResize() {
         val moved=PadLayout.default("landscape").move("up",.51f,.21f)
