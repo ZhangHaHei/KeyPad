@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         body.addView(text("KEYPAD  /  M0", 13f, accent).apply { letterSpacing = .16f })
         body.addView(text("把手机变成\n你的控制器。", 32f).apply { setTypeface(null, Typeface.BOLD) })
         body.addView(text("先验证蓝牙，再自由定制。\n五键位置现可拖动并保存。", 16f, muted))
-        body.addView(button("当前布局 · ${layouts.selected}") { selectLayout() })
+        body.addView(button("当前布局 · ${layouts.selected}") { manageLayouts() })
         body.addView(button("编辑布局") { openEditor(layouts.current) })
         layoutRepository.warning?.let { body.addView(text(it, 14f, Color.rgb(255,180,145))) }
         status = text("", 16f, accent).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
@@ -116,29 +116,92 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(body) })
         updateStatus()
     }
-    private fun selectLayout() {
-        val names = layouts.profiles.keys.sorted()
-        AlertDialog.Builder(this).setTitle("选择布局")
-            .setItems(names.toTypedArray()) { _, i ->
-                if (persist(layouts.copy(selected = names[i]))) showHome()
-            }
-            .setPositiveButton("新建布局") { _, _ -> createLayout() }
-            .setNegativeButton("取消", null).show()
+    private fun manageLayouts() {
+        val dialog = AlertDialog.Builder(this).setTitle("布局管理").setNegativeButton("取消", null).create()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        layouts.profiles.keys.sorted().forEach { name ->
+            box.addView(button(if (name == layouts.selected) "$name · 当前" else name) {
+                if (persist(layouts.copy(selected = name))) { dialog.dismiss(); showHome() }
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        val actions = LinearLayout(this)
+        box.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        actions.addView(button("新建") { dialog.dismiss(); createLayout() }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(button("复制") { dialog.dismiss(); copyLayout() }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(button("重命名") { dialog.dismiss(); renameLayout() }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(button("删除") { dialog.dismiss(); deleteLayout() }, LinearLayout.LayoutParams(0, -2, 1f))
+        dialog.setView(box)
+        dialog.show()
+    }
+
+    private fun templateVariants(name: String): Map<String, PadLayout> = when (name) {
+        "WASD" -> listOf("portrait", "landscape").associateWith { PadLayout.wasd(it) }
+        "空白" -> listOf("portrait", "landscape").associateWith { PadLayout.empty(it) }
+        else -> LayoutRepository.defaults()
     }
 
     private fun createLayout() {
+        val templates = listOf("方向键", "WASD", "空白")
+        AlertDialog.Builder(this).setTitle("选择模板")
+            .setItems(templates.toTypedArray()) { _, i -> askNewName(templates[i]) }
+            .setNegativeButton("取消", null).show()
+    }
+
+    private fun askNewName(template: String) {
         val input = EditText(this).apply { hint = "布局名称"; setSingleLine() }
-        val dialog = AlertDialog.Builder(this).setTitle("新建五键布局").setView(input)
+        val dialog = AlertDialog.Builder(this).setTitle("新建布局 · $template").setView(input)
             .setPositiveButton("创建", null).setNegativeButton("取消", null).show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val name = input.text.toString().trim()
             if (name.isEmpty() || name.length > 40 || name in layouts.profiles) {
                 input.error = "请输入 1 至 40 个字符且未使用的名称"
-            } else if (persist(LayoutCollection(name, layouts.profiles + (name to LayoutRepository.defaults())))) {
+            } else if (persist(LayoutCollection(name, layouts.profiles + (name to templateVariants(template))))) {
                 dialog.dismiss()
                 showHome()
             }
         }
+    }
+
+    private fun copyLayout() {
+        val input = EditText(this).apply { hint = "新布局名称"; setSingleLine() }
+        val dialog = AlertDialog.Builder(this).setTitle("复制「${layouts.selected}」").setView(input)
+            .setPositiveButton("复制", null).setNegativeButton("取消", null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = input.text.toString().trim()
+            if (name.isEmpty() || name.length > 40 || name in layouts.profiles) {
+                input.error = "请输入 1 至 40 个字符且未使用的名称"
+            } else if (persist(LayoutCollection(name, layouts.profiles + (name to layouts.current)))) {
+                dialog.dismiss()
+                showHome()
+            }
+        }
+    }
+
+    private fun renameLayout() {
+        val input = EditText(this).apply { hint = "新名称"; setSingleLine(); setText(layouts.selected) }
+        val dialog = AlertDialog.Builder(this).setTitle("重命名「${layouts.selected}」").setView(input)
+            .setPositiveButton("重命名", null).setNegativeButton("取消", null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = input.text.toString().trim()
+            if (name.isEmpty() || name.length > 40 || (name != layouts.selected && name in layouts.profiles)) {
+                input.error = "请输入 1 至 40 个字符且未使用的名称"
+            } else {
+                val variants = layouts.profiles.getValue(layouts.selected)
+                val profiles = layouts.profiles - layouts.selected + (name to variants)
+                if (persist(LayoutCollection(name, profiles))) { dialog.dismiss(); showHome() }
+            }
+        }
+    }
+
+    private fun deleteLayout() {
+        if (layouts.profiles.size <= 1) { toast("至少保留一个布局"); return }
+        AlertDialog.Builder(this).setTitle("删除布局")
+            .setMessage("删除「${layouts.selected}」？此操作不可撤销。")
+            .setPositiveButton("删除") { _, _ ->
+                val profiles = layouts.profiles - layouts.selected
+                if (persist(LayoutCollection(profiles.keys.first(), profiles))) showHome()
+            }
+            .setNegativeButton("取消", null).show()
     }
 
     private fun persist(next: LayoutCollection): Boolean = try {
@@ -220,6 +283,7 @@ class MainActivity : Activity() {
     private fun showController() {
         val direction = orientation()
         val layout = layouts.current.getValue(direction)
+        if (layout.buttons.isEmpty()) { toast("空布局，请先添加按键"); return }
         val token = connection.engine.openSession(layout.buttons.associate { it.id to KeyCatalog.usages.getValue(it.key) }) ?: return
         stopPairing()
         controlling = true
@@ -317,12 +381,15 @@ class MainActivity : Activity() {
             else if (state.removeKey(selected)) renderEditor()
         }, LinearLayout.LayoutParams(0, -2, 1f))
         controls.addView(keyRow)
-        controls.addView(button("改键值") { pickKey { name ->
+        val editRow = LinearLayout(this)
+        editRow.addView(button("改键值") { pickKey { name ->
             if (state.setKeyValue(selected, name)) {
                 state.setLabel(selected, KeyCatalog.displayLabel(name))
                 renderEditor()
             }
-        } })
+        } }, LinearLayout.LayoutParams(0, -2, 1f))
+        editRow.addView(button("改文字") { askLabel(state, selected) }, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(editRow)
         val arrows = LinearLayout(this)
         var sizing = false
         fun updateArrows() {
@@ -379,6 +446,17 @@ class MainActivity : Activity() {
             y += 0.02f
         }
         return 0.02f to 0.02f
+    }
+    private fun askLabel(state: LayoutEditorState, id: String) {
+        val current = state.layout.buttons.firstOrNull { it.id == id } ?: return
+        val input = EditText(this).apply { setSingleLine(); setText(current.label) }
+        val dialog = AlertDialog.Builder(this).setTitle("修改键面文字").setView(input)
+            .setPositiveButton("确定", null).setNegativeButton("取消", null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val label = input.text.toString().trim()
+            if (label.isBlank() || label.length > 24) input.error = "请输入 1 至 24 个字符"
+            else if (state.setLabel(id, label)) { dialog.dismiss(); renderEditor() }
+        }
     }
     private inner class EditPadView(private val state: LayoutEditorState, initialSelected: String, private val onSelect: (String)->Unit) : FrameLayout(this@MainActivity) {
         var snap = false

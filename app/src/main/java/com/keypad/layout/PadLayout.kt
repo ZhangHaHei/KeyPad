@@ -9,7 +9,6 @@ data class PadKey(val id: String, val label: String, val key: String,
 data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
     fun validate(): String? {
         if (orientation !in listOf("portrait", "landscape")) return "布局方向无效"
-        if (buttons.isEmpty()) return "布局至少需要一个按键"
         if (buttons.map { it.id }.toSet().size != buttons.size) return "按键 ID 重复"
         for (b in buttons) {
             if (b.id.isBlank() || b.id.length > 40) return "按键 ID 无效"
@@ -50,12 +49,29 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
                 PadKey(id,labels[i],names[i],p[i][0],p[i][1],p[i][2],p[i][3])
             })
         }
+        fun wasd(orientation: String): PadLayout {
+            require(orientation in listOf("portrait", "landscape"))
+            val p = if (orientation == "landscape") listOf(
+                listOf(.19f,.10f,.14f,.32f), listOf(.03f,.46f,.14f,.32f), listOf(.19f,.46f,.14f,.32f), listOf(.35f,.46f,.14f,.32f)
+            ) else listOf(
+                listOf(.36f,.05f,.28f,.18f), listOf(.04f,.26f,.28f,.18f), listOf(.36f,.26f,.28f,.18f), listOf(.68f,.26f,.28f,.18f)
+            )
+            val ids = listOf("w","a","s","d")
+            val labels = listOf("W","A","S","D")
+            val keys = listOf("W","A","S","D")
+            return PadLayout(orientation, ids.mapIndexed { i,id -> PadKey(id,labels[i],keys[i],p[i][0],p[i][1],p[i][2],p[i][3]) })
+        }
+        fun empty(orientation: String): PadLayout {
+            require(orientation in listOf("portrait", "landscape"))
+            return PadLayout(orientation, emptyList())
+        }
     }
 }
 
 class LayoutEditorState(initial: PadLayout) {
     var layout = initial
         private set
+    private val baseline = initial
     private val history = ArrayDeque<PadLayout>()
     private var dragStart: PadLayout? = null
     private var dragId: String? = null
@@ -100,8 +116,7 @@ class LayoutEditorState(initial: PadLayout) {
     }
     fun reset() {
         finishDrag(false)
-        val replacement=PadLayout.default(layout.orientation)
-        if (replacement != layout) { remember(layout); layout=replacement }
+        if (baseline != layout) { remember(layout); layout=baseline }
     }
     fun undo() { finishDrag(false); if (history.isNotEmpty()) layout=history.removeLast() }
     fun addKey(key: PadKey): Boolean {
