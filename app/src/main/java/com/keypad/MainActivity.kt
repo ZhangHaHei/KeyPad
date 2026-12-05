@@ -31,6 +31,7 @@ import com.keypad.layout.LayoutGeometry
 import com.keypad.layout.LayoutRepository
 import com.keypad.layout.PadKey
 import com.keypad.layout.PadLayout
+import java.io.File
 
 @SuppressLint("SetTextI18n")
 class MainActivity : Activity() {
@@ -134,6 +135,10 @@ class MainActivity : Activity() {
         actions.addView(button("复制") { dialog.dismiss(); copyLayout() }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(button("重命名") { dialog.dismiss(); renameLayout() }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(button("删除") { dialog.dismiss(); deleteLayout() }, LinearLayout.LayoutParams(0, -2, 1f))
+        val actions2 = LinearLayout(this)
+        box.addView(actions2, LinearLayout.LayoutParams(-1, -2))
+        actions2.addView(button("导出") { dialog.dismiss(); exportLayouts() }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions2.addView(button("导入") { dialog.dismiss(); importLayouts() }, LinearLayout.LayoutParams(0, -2, 1f))
         dialog.setView(box)
         dialog.show()
     }
@@ -206,6 +211,25 @@ class MainActivity : Activity() {
                 if (persist(LayoutCollection(profiles.keys.first(), profiles))) showHome()
             }
             .setNegativeButton("取消", null).show()
+    }
+
+    private fun exportLayouts() {
+        try {
+            val dir = getExternalFilesDir(null) ?: filesDir
+            val out = File(dir, "keypad-export.json")
+            out.writeText(LayoutRepository.encodeCollection(layouts))
+            toast("已导出 ${layouts.profiles.size} 个布局到 ${out.absolutePath}")
+        } catch (e: Exception) { toast("导出失败：${e.message}") }
+    }
+
+    private fun importLayouts() {
+        val dir = getExternalFilesDir(null) ?: filesDir
+        val src = File(dir, "keypad-import.json")
+        if (!src.exists()) { toast("未找到导入文件：${src.absolutePath}"); return }
+        try {
+            val imported = LayoutRepository.decodeCollection(src.readText())
+            if (persist(imported)) { showHome(); toast("导入成功：${imported.profiles.size} 个布局") }
+        } catch (e: Exception) { toast("导入失败（文件损坏）：${e.message}") }
     }
 
     private fun persist(next: LayoutCollection): Boolean = try {
