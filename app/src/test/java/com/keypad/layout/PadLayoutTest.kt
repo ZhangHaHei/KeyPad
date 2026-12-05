@@ -87,13 +87,27 @@ class PadLayoutTest {
             })
         assertNull(remapped.validate())
     }
-    @Test fun emptyLayoutAndDuplicateIdsAreRejected() {
-        assertNotNull(PadLayout("portrait", emptyList()).validate())
+    @Test fun emptyLayoutIsAllowedButDuplicateIdsAreRejected() {
+        assertNull(PadLayout("portrait", emptyList()).validate())
         val dup = PadLayout.default("portrait").copy(
             buttons = PadLayout.default("portrait").buttons.map {
                 if (it.id == "up") it.copy(id = "space") else it
             })
         assertNotNull(dup.validate())
+    }
+    @Test fun wasdAndEmptyTemplatesAreValid() {
+        assertNull(PadLayout.wasd("portrait").validate())
+        assertNull(PadLayout.wasd("landscape").validate())
+        assertEquals(listOf("w", "a", "s", "d"), PadLayout.wasd("portrait").buttons.map { it.id })
+        assertNull(PadLayout.empty("portrait").validate())
+        assertTrue(PadLayout.empty("landscape").buttons.isEmpty())
+    }
+    @Test fun resetRestoresBaselineNotHardcodedDefault() {
+        val wasd = PadLayout.wasd("portrait")
+        val state = LayoutEditorState(wasd)
+        state.nudge("w", -.05f, 0f)
+        state.reset()
+        assertEquals(wasd, state.layout)
     }
     @Test fun sameNormalizedPositionSurvivesCanvasResize() {
         val moved=PadLayout.default("landscape").move("up",.51f,.21f)
