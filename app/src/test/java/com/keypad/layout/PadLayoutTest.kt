@@ -186,4 +186,22 @@ class PadLayoutTest {
         state.undo()
         assertEquals(original, state.layout)
     }
+    @Test fun setStyleChangesAppearanceAndUndoRestoresIt() {
+        val state = LayoutEditorState(PadLayout.default("portrait"))
+        val original = state.layout
+        assertTrue(state.setStyle("up", "#4a6b52", 0.5f, 0.7f))
+        val up = state.layout.buttons.first { it.id == "up" }
+        assertEquals("#4a6b52", up.color)
+        assertEquals(0.5f, up.corner, 0.0001f)
+        assertEquals(0.7f, up.opacity, 0.0001f)
+        state.undo()
+        assertEquals(original, state.layout)
+    }
+    @Test fun setStyleRejectsInvalidValues() {
+        val state = LayoutEditorState(PadLayout.default("portrait"))
+        assertFalse(state.setStyle("up", "red", 0.5f, 1f))
+        assertFalse(state.setStyle("up", "#4a6b52", 2f, 1f))
+        assertFalse(state.setStyle("up", "#4a6b52", 0.5f, 0f))
+        assertEquals(PadLayout.default("portrait"), state.layout)
+    }
 }

@@ -4,7 +4,8 @@ import com.keypad.keyboard.KeyCatalog
 import kotlin.math.round
 
 data class PadKey(val id: String, val label: String, val key: String,
-    val x: Float, val y: Float, val width: Float, val height: Float)
+    val x: Float, val y: Float, val width: Float, val height: Float,
+    val color: String = "#223a49", val corner: Float = 0.2f, val opacity: Float = 1f)
 
 data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
     fun validate(): String? {
@@ -14,6 +15,9 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
             if (b.id.isBlank() || b.id.length > 40) return "按键 ID 无效"
             if (KeyCatalog.usages[b.key] == null) return "按键映射无效"
             if (b.label.isBlank() || b.label.length > 24) return "按键名称无效"
+            if (!b.color.matches(Regex("^#[0-9a-fA-F]{6}$"))) return "按键颜色无效"
+            if (!b.corner.isFinite() || b.corner < 0f || b.corner > 1f) return "按键圆角无效"
+            if (!b.opacity.isFinite() || b.opacity < 0.1f || b.opacity > 1f) return "按键透明度无效"
             if (listOf(b.x,b.y,b.width,b.height).any { !it.isFinite() } || b.width <= 0 || b.height <= 0 ||
                 b.x < 0 || b.y < 0 || b.x+b.width > 1.00001f || b.y+b.height > 1.00001f) return "按键超出画布"
         }
@@ -162,6 +166,19 @@ class LayoutEditorState(initial: PadLayout) {
         finishDrag(false)
         remember(layout)
         layout = layout.copy(buttons = layout.buttons.map { if (it.id == id) it.copy(label = label) else it })
+        return true
+    }
+    fun setStyle(id: String, color: String, corner: Float, opacity: Float): Boolean {
+        if (!color.matches(Regex("^#[0-9a-fA-F]{6}$"))) return false
+        if (!corner.isFinite() || corner < 0f || corner > 1f) return false
+        if (!opacity.isFinite() || opacity < 0.1f || opacity > 1f) return false
+        val current = layout.buttons.firstOrNull { it.id == id } ?: return false
+        if (current.color == color && current.corner == corner && current.opacity == opacity) return false
+        finishDrag(false)
+        remember(layout)
+        layout = layout.copy(buttons = layout.buttons.map {
+            if (it.id == id) it.copy(color = color, corner = corner, opacity = opacity) else it
+        })
         return true
     }
     private fun remember(value: PadLayout) { if (history.size == 50) history.removeFirst(); history.addLast(value) }

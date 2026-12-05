@@ -72,7 +72,8 @@ class LayoutRepository(context: Context) {
         fun encode(layouts: Map<String, PadLayout>): String = JSONObject().put("version",1).apply {
             layouts.forEach { (orientation,layout) -> put(orientation, JSONArray().apply {
                 layout.buttons.forEach { b -> put(JSONObject().put("id",b.id).put("label",b.label).put("key",b.key)
-                    .put("x",b.x.toDouble()).put("y",b.y.toDouble()).put("width",b.width.toDouble()).put("height",b.height.toDouble())) }
+                    .put("x",b.x.toDouble()).put("y",b.y.toDouble()).put("width",b.width.toDouble()).put("height",b.height.toDouble())
+                    .put("color",b.color).put("corner",b.corner.toDouble()).put("opacity",b.opacity.toDouble())) }
             }) }
         }.toString()
         fun decode(raw: String, validate: Boolean): Map<String, PadLayout> {
@@ -83,7 +84,8 @@ class LayoutRepository(context: Context) {
                 PadLayout(orientation, (0 until a.length()).map { index ->
                     val b=a.getJSONObject(index)
                     PadKey(b.getString("id"),b.getString("label"),b.getString("key"),b.getDouble("x").toFloat(),
-                        b.getDouble("y").toFloat(),b.getDouble("width").toFloat(),b.getDouble("height").toFloat())
+                        b.getDouble("y").toFloat(),b.getDouble("width").toFloat(),b.getDouble("height").toFloat(),
+                        b.optString("color", "#223a49"), b.optDouble("corner", 0.2).toFloat(), b.optDouble("opacity", 1.0).toFloat())
                 }).also { if (validate) require(it.validate()==null) { it.validate() ?: "无效布局" } }
             }
         }

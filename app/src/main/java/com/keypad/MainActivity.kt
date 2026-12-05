@@ -106,7 +106,8 @@ class MainActivity : Activity() {
         layout.buttons.forEach { b ->
             arr.put(JSONObject().put("id", b.id).put("label", b.label).put("key", b.key)
                 .put("x", b.x.toDouble()).put("y", b.y.toDouble())
-                .put("width", b.width.toDouble()).put("height", b.height.toDouble()))
+                .put("width", b.width.toDouble()).put("height", b.height.toDouble())
+                .put("color", b.color).put("corner", b.corner.toDouble()).put("opacity", b.opacity.toDouble()))
         }
         return arr
     }
@@ -272,6 +273,16 @@ class MainActivity : Activity() {
                     val state = drafts.getValue(orientation())
                     if (state.setLabel(keyId, label)) replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
                     else replyError(replyProxy, id, "改文字失败（1-24 个字符）")
+                }
+                "editorSetStyle" -> {
+                    val keyId = payload?.optString("id", "") ?: ""
+                    val color = payload?.optString("color", "#223a49") ?: "#223a49"
+                    val corner = payload?.optDouble("corner", 0.2)?.toFloat() ?: 0.2f
+                    val opacity = payload?.optDouble("opacity", 1.0)?.toFloat() ?: 1f
+                    val state = drafts.getValue(orientation())
+                    if (state.setStyle(keyId, color, corner, opacity)) {
+                        replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
+                    } else replyError(replyProxy, id, "设置外观失败")
                 }
                 "listKeys" -> {
                     val keys = JSONArray()
