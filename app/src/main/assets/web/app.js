@@ -45,11 +45,26 @@ async function listDevices() {
   }
 }
 
+async function toggleDevices() {
+  const box = document.getElementById('devices');
+  const btn = document.getElementById('list-devices');
+  if (!box.hidden) {
+    box.hidden = true;
+    btn.textContent = '选择已配对设备 ▸';
+    return;
+  }
+  await listDevices();
+  box.hidden = false;
+  btn.textContent = '选择已配对设备 ▾';
+}
+
 async function connectDevice(address) {
   const box = document.getElementById('devices');
   try {
     await Bridge.call('connect', { address });
     box.innerHTML = '';
+    box.hidden = true;
+    document.getElementById('list-devices').textContent = '选择已配对设备 ▸';
     refreshStatus();
   } catch (e) {
     box.textContent = '连接失败：' + e.message;
@@ -63,7 +78,7 @@ async function disconnectDevice() {
 
 document.getElementById('enable').addEventListener('click', enableBluetooth);
 document.getElementById('discoverable').addEventListener('click', discoverable);
-document.getElementById('list-devices').addEventListener('click', listDevices);
+document.getElementById('list-devices').addEventListener('click', toggleDevices);
 document.getElementById('disconnect').addEventListener('click', disconnectDevice);
 document.getElementById('enter-controller').addEventListener('click', () => Controller.enter());
 document.getElementById('edit-layout').addEventListener('click', () => Editor.enter());
