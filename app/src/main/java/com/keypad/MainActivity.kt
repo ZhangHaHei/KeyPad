@@ -634,11 +634,7 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (orientation() == displayedDirection) return
-        if (editing) {
-            drafts[displayedDirection]?.finishDrag(false)
-            renderEditor()
-        } else if (controlling && resumed && hasWindowFocus()) showController()
+        // WebView 的 JS 通过 resize 事件处理横竖屏切换，原生侧无需重新渲染。
     }
 
     private fun openEditor(variants: Map<String, PadLayout>) {

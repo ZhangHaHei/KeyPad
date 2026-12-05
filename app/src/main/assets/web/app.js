@@ -68,3 +68,14 @@ document.getElementById('edit-layout').addEventListener('click', () => Editor.en
 
 startPolling();
 refreshStatus();
+
+// 横竖屏切换：重新加载当前视图（控制器重开会话，编辑器切换到对应方向的草稿）
+let currentOrientation = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+function handleOrientationChange() {
+  const o = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+  if (o === currentOrientation) return;
+  currentOrientation = o;
+  if (!document.getElementById('controller').hidden) Controller.enter();
+  else if (!document.getElementById('editor').hidden) Editor.enter();
+}
+window.addEventListener('resize', handleOrientationChange);
