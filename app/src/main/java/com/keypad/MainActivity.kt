@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
@@ -280,7 +282,7 @@ class MainActivity : Activity() {
             for (i in 1 until heading.childCount) heading.getChildAt(i).layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         controls.addView(heading)
-        val notice = text("拖动按键改变位置。编辑期间不发送蓝牙按键。",14f,muted)
+        val notice = text("拖动键面移动，拖动选中键的右下角调整大小。",14f,muted)
         if (!wide) controls.addView(notice)
         val canvas = EditPadView(state) { id -> selected=id }
         if (wide) {
@@ -296,11 +298,32 @@ class MainActivity : Activity() {
         tools.addView(snapButton, LinearLayout.LayoutParams(0,-2,1f))
         controls.addView(tools)
         val arrows = LinearLayout(this)
-        listOf("←" to (-.01f to 0f),"↑" to (0f to -.01f),"↓" to (0f to .01f),"→" to (.01f to 0f)).forEach { (label,delta) ->
-            arrows.addView(button(label) { state.nudge(selected,delta.first,delta.second); canvas.render() },LinearLayout.LayoutParams(0,-2,1f))
+        var sizing = false
+        fun updateArrows() {
+            arrows.removeAllViews()
+            val labels = if (sizing) listOf("宽−", "高−", "高+", "宽+") else listOf("←", "↑", "↓", "→")
+            val descriptions = if (sizing) listOf("减小宽度","减小高度","增加高度","增加宽度")
+                else listOf("向左微调","向上微调","向下微调","向右微调")
+            val steps = listOf(-.01f to 0f, 0f to -.01f, 0f to .01f, .01f to 0f)
+            labels.forEachIndexed { index, label ->
+                val (dx, dy) = steps[index]
+                val control = button(label) {
+                    if (sizing) canvas.adjustSize(selected, dx, dy)
+                    else { state.nudge(selected, dx, dy); canvas.render() }
+                }.apply { contentDescription = descriptions[index]; setPadding(0, 0, 0, 0) }
+                arrows.addView(control, LinearLayout.LayoutParams(0, -2, 1f))
+            }
         }
+        val mode = ToggleButton(this).apply {
+            textOff = "微调位置 · 切换到尺寸"
+            textOn = "微调尺寸 · 切换到位置"
+            text = textOff
+            setOnCheckedChangeListener { _, checked -> sizing = checked; updateArrows() }
+        }
+        controls.addView(mode)
+        updateArrows()
         controls.addView(arrows)
-        controls.addView(text("点选按键后可用箭头微调。红色表示重叠，需移开才能保存。横竖屏布局分别保存。",12f,muted))
+        controls.addView(text("选中键右下角可拖动缩放。重叠标红，分开后可保存。",12f,muted))
         setContentView(body)
     }
     private inner class EditPadView(private val state: LayoutEditorState, private val selected: (String)->Unit) : FrameLayout(this@MainActivity) {
@@ -313,6 +336,37 @@ class MainActivity : Activity() {
         private var startTouchY = 0f
         private var startX = 0f
         private var startY = 0f
+        private var resizing = false
+        private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private fun handleRadius(key: View) = minOf(dp(9).toFloat(), key.width / 5f, key.height / 5f)
+        override fun dispatchDraw(canvas: Canvas) {
+            super.dispatchDraw(canvas)
+            val key = keys.getValue(selectedId)
+            val radius = handleRadius(key)
+            val cx = key.x + key.width - radius - dp(2)
+            val cy = key.y + key.height - radius - dp(2)
+            handlePaint.color = backgroundColor
+            canvas.drawCircle(cx, cy, radius, handlePaint)
+            handlePaint.color = foregroundColor
+            handlePaint.strokeWidth = dp(2).toFloat()
+            val d = radius / 2
+            canvas.drawLine(cx-d, cy-d, cx+d, cy+d, handlePaint)
+            canvas.drawLine(cx+d, cy, cx+d, cy+d, handlePaint)
+            canvas.drawLine(cx, cy+d, cx+d, cy+d, handlePaint)
+        }
+        private fun resize(dx: Float, dy: Float) {
+            val frame = LayoutGeometry.fit(width, height, state.layout.orientation)
+            if (frame.width > 0 && frame.height > 0) {
+                state.resizeBy(dx, dy, dp(44) / frame.width, dp(44) / frame.height)
+                render()
+            }
+        }
+        fun adjustSize(id: String, dx: Float, dy: Float) {
+            if (state.beginDrag(id)) {
+                resize(dx, dy)
+                state.finishDrag(true)
+            }
+        }
         init {
             setBackgroundColor(Color.rgb(25,34,43))
             state.layout.buttons.forEach { item ->
@@ -323,6 +377,7 @@ class MainActivity : Activity() {
                 }
                 keys[item.id]=key; addView(key)
             }
+            render()
         }
         // The stationary canvas owns touch coordinates. A moving child would feed its own
         // translation back into the next MotionEvent and amplify the finger's movement.
@@ -330,24 +385,31 @@ class MainActivity : Activity() {
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    val hit=keys.entries.toList().asReversed().firstOrNull { (_,view) ->
+                    val current = keys.getValue(selectedId)
+                    val cornerWidth = minOf(dp(36).toFloat(), current.width * .45f)
+                    val cornerHeight = minOf(dp(36).toFloat(), current.height * .45f)
+                    resizing = event.x in (current.right - cornerWidth)..current.right.toFloat() &&
+                        event.y in (current.bottom - cornerHeight)..current.bottom.toFloat()
+                    val id = if (resizing) selectedId else keys.entries.toList().asReversed().firstOrNull { (_,view) ->
                         event.x >= view.left+view.translationX && event.x < view.right+view.translationX &&
                             event.y >= view.top+view.translationY && event.y < view.bottom+view.translationY
-                    } ?: return true
-                    if (!state.beginDrag(hit.key)) return true
-                    activeId=hit.key; activePointer=event.getPointerId(0)
+                    }?.key ?: return true
+                    if (!state.beginDrag(id)) return true
+                    activeId=id; activePointer=event.getPointerId(0)
                     startTouchX=event.x; startTouchY=event.y
-                    val startKey=state.layout.buttons.first { it.id==hit.key }
+                    val startKey=state.layout.buttons.first { it.id==id }
                     startX=startKey.x; startY=startKey.y
-                    selectedId=hit.key; selected(hit.key); render(false)
+                    selectedId=id; selected(id); render(false)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val id=activeId ?: return true
                     val index=event.findPointerIndex(activePointer)
                     val frame=LayoutGeometry.fit(width,height,state.layout.orientation)
                     if (index>=0 && frame.width>0 && frame.height>0) {
-                        state.moveBy((event.getX(index)-startTouchX)/frame.width,
-                            (event.getY(index)-startTouchY)/frame.height,snap)
+                        val dx = (event.getX(index)-startTouchX)/frame.width
+                        val dy = (event.getY(index)-startTouchY)/frame.height
+                        if (resizing) { resize(dx, dy); return true }
+                        state.moveBy(dx,dy,snap)
                         val moved=state.layout.buttons.first { it.id==id }
                         keys[id]?.apply {
                             translationX=(moved.x-startX)*frame.width
@@ -359,6 +421,13 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
                     if (activeId != null && (event.actionMasked==MotionEvent.ACTION_CANCEL ||
                             event.getPointerId(event.actionIndex)==activePointer)) {
+                        if (resizing && event.actionMasked != MotionEvent.ACTION_CANCEL) {
+                            val frame = LayoutGeometry.fit(width, height, state.layout.orientation)
+                            if (frame.width > 0 && frame.height > 0) {
+                                resize((event.getX(event.actionIndex) - startTouchX) / frame.width,
+                                    (event.getY(event.actionIndex) - startTouchY) / frame.height)
+                            }
+                        }
                         state.finishDrag(event.actionMasked!=MotionEvent.ACTION_CANCEL)
                         keys[activeId]?.apply { translationX=0f; translationY=0f }
                         activeId=null; activePointer=-1; render()
@@ -375,6 +444,7 @@ class MainActivity : Activity() {
                 view.setTextColor(if (selectedId==b.id && b.id !in overlaps) backgroundColor else foregroundColor)
             }
             if (relayout) requestLayout()
+            invalidate()
         }
         override fun onMeasure(widthMeasureSpec: Int,heightMeasureSpec: Int) {
             val w=MeasureSpec.getSize(widthMeasureSpec); val h=MeasureSpec.getSize(heightMeasureSpec)

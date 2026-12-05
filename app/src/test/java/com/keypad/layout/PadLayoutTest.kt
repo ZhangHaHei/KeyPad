@@ -4,6 +4,42 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PadLayoutTest {
+    @Test fun resizeUsesInitialDimensionsAndKeepsAnchorAndNeighbors() {
+        val original = PadLayout.default("landscape")
+        val state = LayoutEditorState(original)
+        val space = original.buttons.last()
+        state.beginDrag("space")
+        state.resizeBy(-.1f, .05f, .05f, .05f)
+        state.resizeBy(-.02f, 0f, .05f, .05f)
+        state.finishDrag(true)
+        assertEquals(original.buttons.dropLast(1), state.layout.buttons.dropLast(1))
+        assertEquals(space.copy(width = space.width - .02f), state.layout.buttons.last())
+        state.undo()
+        assertEquals(original, state.layout)
+        assertFalse(state.canUndo)
+    }
+
+    @Test fun resizeClampsToBoundsAndMinimumAndCanBeCancelled() {
+        val original = PadLayout.default("portrait")
+        val state = LayoutEditorState(original)
+        state.beginDrag("space")
+        state.resizeBy(8f, -2f, .1f, .12f)
+        val space = state.layout.buttons.last()
+        assertEquals(1f - space.x, space.width, .00001f)
+        assertEquals(.12f, space.height, .00001f)
+        state.finishDrag(false)
+        assertEquals(original, state.layout)
+        assertFalse(state.canUndo)
+    }
+
+    @Test fun expandingIntoNeighborBlocksSaveUntilShrunk() {
+        val state = LayoutEditorState(PadLayout.default("landscape"))
+        state.beginDrag("left")
+        state.resizeBy(.2f, 0f, .05f, .05f)
+        assertNotNull(state.layout.validate())
+        state.resizeBy(0f, 0f, .05f, .05f)
+        assertNull(state.layout.validate())
+    }
     @Test fun defaultsAreValidForBothOrientations() {
         assertNull(PadLayout.default("portrait").validate())
         assertNull(PadLayout.default("landscape").validate())

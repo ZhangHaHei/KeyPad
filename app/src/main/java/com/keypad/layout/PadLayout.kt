@@ -72,6 +72,21 @@ class LayoutEditorState(initial: PadLayout) {
         val key = before.buttons.first { it.id == id }
         layout = before.move(id,key.x+deltaX,key.y+deltaY,snap)
     }
+    fun resizeBy(deltaWidth: Float, deltaHeight: Float, minWidth: Float, minHeight: Float) {
+        val before = dragStart ?: return
+        if (!deltaWidth.isFinite() || !deltaHeight.isFinite()) return
+        fun extent(original: Float, delta: Float, minimum: Float, available: Float): Float {
+            if (delta == 0f) return original
+            // Existing small keys may keep their size on a smaller canvas.
+            return (original + delta).coerceIn(minOf(minimum, original, available), available)
+        }
+        layout = before.copy(buttons = before.buttons.map { key ->
+            if (key.id != dragId) key else key.copy(
+                width = extent(key.width, deltaWidth, minWidth, 1f - key.x),
+                height = extent(key.height, deltaHeight, minHeight, 1f - key.y)
+            )
+        })
+    }
     fun finishDrag(commit: Boolean) {
         val before = dragStart ?: return
         if (!commit) layout=before else if (before != layout) remember(before)
