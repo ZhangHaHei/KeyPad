@@ -23,6 +23,15 @@ import android.os.Vibrator
 import android.provider.Settings
 import android.view.*
 import android.widget.*
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewClientCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
 import com.keypad.bluetooth.ConnectionManager
 import com.keypad.bluetooth.PairingService
 import com.keypad.keyboard.KeyCatalog
@@ -41,6 +50,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var enter: Button
     private var pad: PadView? = null
+    private var webView: WebView? = null
     private var controlling = false
     private var editing = false
     private lateinit var layouts: LayoutCollection
@@ -70,7 +80,7 @@ class MainActivity : Activity() {
                 runCatching { LayoutRepository.decode(it, validate = false) }.getOrNull()
             }
             openEditor(draft ?: layouts.current)
-        } else showHome()
+        } else showWeb()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -92,6 +102,58 @@ class MainActivity : Activity() {
     private fun column() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(16), dp(24), dp(24)); setBackgroundColor(backgroundColor)
     }
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showWeb() {
+        controlling = false; editing = false; drafts = emptyMap(); pad?.clearVisuals(); pad = null
+        connection.engine.closeSession()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        val loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        val wv = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = object : WebViewClientCompat() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                    loader.shouldInterceptRequest(request.url)
+            }
+        }
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(
+                wv, "KeyPadNative", setOf("https://appassets.androidplatform.net")
+            ) { _, message, sourceOrigin, isMainFrame, replyProxy ->
+                if (!isMainFrame || sourceOrigin?.toString() != "https://appassets.androidplatform.net") return@addWebMessageListener
+                val data = message.data ?: return@addWebMessageListener
+                handleBridge(data, replyProxy)
+            }
+        }
+
+        webView = wv
+        setContentView(wv)
+        wv.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
+    }
+
+    private fun handleBridge(json: String, replyProxy: JavaScriptReplyProxy) {
+        try {
+            val root = JSONObject(json)
+            val id = root.getString("id")
+            val type = root.getString("type")
+            when (type) {
+                "getStatus" -> {
+                    val payload = JSONObject().put("state", connection.state.name).put("detail", connection.detail)
+                    replyProxy.postMessage(JSONObject().put("id", id).put("ok", true).put("payload", payload).toString())
+                }
+                else -> replyProxy.postMessage(JSONObject().put("id", id).put("ok", false).put("error", "未知请求类型：$type").toString())
+            }
+        } catch (e: Exception) {
+            try { replyProxy.postMessage(JSONObject().put("ok", false).put("error", "桥接解析失败：${e.message}").toString()) }
+            catch (_: Exception) {}
+        }
+    }
+
     private fun showHome() {
         controlling = false; editing = false; drafts = emptyMap(); pad?.clearVisuals(); pad = null
         connection.engine.closeSession()
@@ -764,12 +826,14 @@ class MainActivity : Activity() {
     }
     override fun onResume() {
         super.onResume()
+        webView?.onResume()
         resumed = true
         connection.onResume()
         autoReconnectPending = prefs.getString("lastDevice", null) != null
         maybeAutoReconnect()
     }
     override fun onPause() {
+        webView?.onPause()
         resumed = false
         connection.onPause()
         if (controlling) showHome()
@@ -787,5 +851,5 @@ class MainActivity : Activity() {
     }
     @Deprecated("M0 uses platform Activity back navigation")
     override fun onBackPressed() { if (controlling || editing) showHome() else super.onBackPressed() }
-    override fun onDestroy() { stopPairing(); connection.close(); super.onDestroy() }
+    override fun onDestroy() { stopPairing(); webView?.destroy(); connection.close(); super.onDestroy() }
 }
