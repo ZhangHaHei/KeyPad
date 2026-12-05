@@ -9,4 +9,4 @@ if not exist "app\build\outputs\apk\debug\app-debug.apk" (
 )
 "%ANDROID_HOME%\platform-tools\adb.exe" %* install -r app\build\outputs\apk\debug\app-debug.apk
 if errorlevel 1 exit /b 1
-"%ANDROID_HOME%\platform-tools\adb.exe" %* shell am start -n com.keypad/.MainActivity
+"%ANDROID_HOME%\platform-tools\adb.exe" %* shell am start -n com.keypad.dev/com.keypad.MainActivity
