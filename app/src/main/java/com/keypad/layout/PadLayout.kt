@@ -104,5 +104,12 @@ class LayoutEditorState(initial: PadLayout) {
         if (replacement != layout) { remember(layout); layout=replacement }
     }
     fun undo() { finishDrag(false); if (history.isNotEmpty()) layout=history.removeLast() }
+    fun addKey(key: PadKey): Boolean {
+        if (layout.buttons.any { it.id == key.id }) return false
+        finishDrag(false)
+        remember(layout)
+        layout = layout.copy(buttons = layout.buttons + key)
+        return true
+    }
     private fun remember(value: PadLayout) { if (history.size == 50) history.removeFirst(); history.addLast(value) }
 }

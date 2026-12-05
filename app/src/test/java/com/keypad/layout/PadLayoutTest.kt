@@ -112,4 +112,19 @@ class PadLayoutTest {
         assertEquals(initial+.06f,state.layout.buttons.first().x,.0001f)
         state.finishDrag(true)
     }
+    @Test fun addKeyInsertsAndUndoRemovesIt() {
+        val state = LayoutEditorState(PadLayout.default("portrait"))
+        val before = state.layout
+        assertTrue(state.addKey(PadKey("a", "A", "A", .5f, .02f, .2f, .2f)))
+        assertEquals(6, state.layout.buttons.size)
+        assertEquals(before.buttons, state.layout.buttons.dropLast(1))
+        state.undo()
+        assertEquals(before, state.layout)
+        assertFalse(state.canUndo)
+    }
+    @Test fun addKeyRejectsDuplicateId() {
+        val state = LayoutEditorState(PadLayout.default("portrait"))
+        assertFalse(state.addKey(PadKey("up", "A", "A", .5f, .02f, .2f, .2f)))
+        assertEquals(5, state.layout.buttons.size)
+    }
 }
