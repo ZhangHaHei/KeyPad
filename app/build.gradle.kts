@@ -14,12 +14,17 @@ android {
         targetSdk = 34
         versionCode = 7
         versionName = "0.3.1"
+        manifestPlaceholders["appLabel"] = "KeyPad 验证版"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildTypes { release { isMinifyEnabled = false } }
+    buildTypes {
+        // Debug keeps a .dev applicationId so a test build can coexist with the release app.
+        debug { applicationIdSuffix = ".dev"; manifestPlaceholders["appLabel"] = "KeyPad 验证版 DEV" }
+        release { isMinifyEnabled = false }
+    }
     buildFeatures { buildConfig = true }
 }
 kotlin { jvmToolchain(17) }
