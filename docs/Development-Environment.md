@@ -92,7 +92,7 @@ D:\Coding\KeyPadDev\tools\android-sdk\platform-tools\adb.exe
 
 ## 5. 当前项目状态
 
-单模块 Kotlin Android 工程已初始化，可通过 `build.bat` 构建。当前版本 `1.1.0`（`versionCode 10`）。
+单模块 Kotlin Android 工程已初始化，可通过 `build.bat` 构建。当前版本 `1.1.1`（`versionCode 11`）。
 
 | 项目组成 | 当前状态 |
 |---|---|
@@ -175,6 +175,6 @@ M0 输入引擎、蓝牙注册/连接、原生五键控制器，以及布局编�
 
 1. M1：WebView 正式 UI、本地资源加载与安全的 WebMessageListener 桥接。
 2. M2：编辑器补充（按键库添加/删除/改键值 E09–E12）、布局管理（复制/重命名/删除 L03–L05）。
-3. M3：全屏体验、样式定制、Android 15+ 边到边适配、兼容性与两小时稳定性测试。
+3. M3：全屏体验、样式定制、Android 15+ 边到边适配、系统兼容性测试。
 
 产品范围、架构和验收要求以 [KeyPad-MVP.md](KeyPad-MVP.md) 为准；逐项进度见 [PROGRESS.md](PROGRESS.md) 与 [ACCEPTANCE.md](ACCEPTANCE.md)。

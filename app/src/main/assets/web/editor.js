@@ -7,7 +7,9 @@ const Editor = {
 
   async enter() {
     try {
+      if (this.drag) await this.finish(false);
       const r = await Bridge.call('editorLoad');
+      this.orientation = r.orientation;
       this.selectedId = null;
       this.render(r.buttons);
       this.setMsg('');
@@ -55,6 +57,13 @@ const Editor = {
       this.place(el);
       el.addEventListener('pointerdown', (e) => this.down(e, el, b.id, 'move'));
       handle.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.down(e, el, b.id, 'resize'); });
+      el.addEventListener('pointermove', e => this.move(e));
+      const end = e => {
+        if (this.drag?.pointerId !== e.pointerId || this.drag.el !== el) return;
+        if (e.type === 'pointerup') this.move(e);
+        this.finish(e.type === 'pointerup');
+      };
+      for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(event, end);
       canvas.appendChild(el);
     });
     this.applySelection();
@@ -71,56 +80,85 @@ const Editor = {
     document.querySelectorAll('.edit-key').forEach(el => {
       el.classList.toggle('selected', el.dataset.id === this.selectedId);
     });
+    const selected = Array.from(document.querySelectorAll('.edit-key')).some(el => el.dataset.id === this.selectedId);
+    for (const button of document.querySelectorAll('#editor-fine button')) button.disabled = !selected;
   },
 
   down(e, el, id, mode) {
+    if (this.drag || e.button !== 0) return;
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
     this.selectedId = id;
     this.applySelection();
-    Bridge.call('editorBeginDrag', { id });
+    Bridge.call('editorBeginDrag', { id, orientation: this.orientation });
     const rect = document.getElementById('editor-canvas').getBoundingClientRect();
     this.drag = {
-      id, mode,
+      id, mode, el, pointerId: e.pointerId, orientation: this.orientation,
       startX: parseFloat(el.dataset.x), startY: parseFloat(el.dataset.y),
       startW: parseFloat(el.dataset.width), startH: parseFloat(el.dataset.height),
       startPointerX: e.clientX, startPointerY: e.clientY,
+      lastX: e.clientX, lastY: e.clientY,
       rectWidth: rect.width, rectHeight: rect.height,
     };
-    const move = (ev) => this.move(ev, el);
-    const up = (ev) => this.up(ev, el, move, up);
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
   },
 
-  move(e, el) {
-    if (!this.drag) return;
-    const dx = (e.clientX - this.drag.startPointerX) / this.drag.rectWidth;
-    const dy = (e.clientY - this.drag.startPointerY) / this.drag.rectHeight;
-    if (this.drag.mode === 'resize') {
-      el.dataset.width = this.drag.startW + dx;
-      el.dataset.height = this.drag.startH + dy;
-      this.place(el);
-      Bridge.call('editorResizeBy', { dw: dx, dh: dy, minW: 44 / this.drag.rectWidth, minH: 44 / this.drag.rectHeight });
+  move(e) {
+    const drag = this.drag;
+    if (!drag || e.pointerId !== drag.pointerId || (e.clientX === drag.lastX && e.clientY === drag.lastY)) return;
+    drag.lastX = e.clientX;
+    drag.lastY = e.clientY;
+    const dx = (e.clientX - drag.startPointerX) / drag.rectWidth;
+    const dy = (e.clientY - drag.startPointerY) / drag.rectHeight;
+    const { el, orientation } = drag;
+    if (drag.mode === 'resize') {
+      const minW = Math.min(drag.startW, 44 / drag.rectWidth);
+      const minH = Math.min(drag.startH, 44 / drag.rectHeight);
+      el.dataset.width = Math.min(1 - drag.startX, Math.max(minW, drag.startW + dx));
+      el.dataset.height = Math.min(1 - drag.startY, Math.max(minH, drag.startH + dy));
+      Bridge.call('editorResizeBy', { dw: dx, dh: dy, minW, minH, orientation });
     } else {
-      el.dataset.x = this.drag.startX + dx;
-      el.dataset.y = this.drag.startY + dy;
-      this.place(el);
-      Bridge.call('editorMoveBy', { dx, dy, snap: this.snap });
+      const align = n => this.snap ? Math.round(n * 40) / 40 : n;
+      el.dataset.x = Math.min(1 - drag.startW, Math.max(0, align(drag.startX + dx)));
+      el.dataset.y = Math.min(1 - drag.startH, Math.max(0, align(drag.startY + dy)));
+      Bridge.call('editorMoveBy', { dx, dy, snap: this.snap, orientation });
     }
+    this.place(el);
   },
 
-  async up(e, el, move, up) {
-    el.removeEventListener('pointermove', move);
-    el.removeEventListener('pointerup', up);
-    el.removeEventListener('pointercancel', up);
-    if (!this.drag) return;
-    const dragId = this.drag.id;
+  async finish(commit) {
+    const { id, el, orientation } = this.drag;
     this.drag = null;
-    const r = await Bridge.call('editorFinishDrag', { commit: true });
-    const b = r.buttons.find(x => x.id === dragId);
-    if (b) { el.dataset.x = b.x; el.dataset.y = b.y; el.dataset.width = b.width; el.dataset.height = b.height; this.place(el); }
+    const r = await Bridge.call('editorFinishDrag', { commit, orientation });
+    this.updateGeometry(el, r.buttons.find(b => b.id === id));
+  },
+
+  updateGeometry(el, button) {
+    if (!el.isConnected || !button || this.drag?.el === el) return;
+    for (const field of ['x', 'y', 'width', 'height']) el.dataset[field] = button[field];
+    this.place(el);
+  },
+
+  showStepLabels() {
+    const size = document.getElementById('fine-mode').value === 'size';
+    const labels = size ? ['宽−', '宽+', '高−', '高+'] : ['←', '→', '↑', '↓'];
+    const names = size ? ['减小宽度', '增加宽度', '减小高度', '增加高度'] : ['左移', '右移', '上移', '下移'];
+    document.querySelectorAll('#editor-fine button').forEach((button, i) => {
+      button.textContent = labels[i];
+      button.setAttribute('aria-label', names[i] + ' 1%');
+    });
+  },
+
+  async step(i) {
+    const el = document.querySelector('.edit-key.selected');
+    if (this.drag || !el) return;
+    const rect = document.getElementById('editor-canvas').getBoundingClientRect();
+    const [x, y] = [[-1,0], [1,0], [0,-1], [0,1]][i];
+    const id = el.dataset.id;
+    try {
+      const r = await Bridge.call('editorStep', { id, orientation: this.orientation, x, y,
+        size: document.getElementById('fine-mode').value === 'size', minW: 44 / rect.width, minH: 44 / rect.height });
+      this.updateGeometry(el, r.buttons.find(b => b.id === id));
+    } catch (e) { this.setMsg(e.message); }
   },
 
   async undo() { const r = await Bridge.call('editorUndo'); this.render(r.buttons); },
@@ -128,6 +166,8 @@ const Editor = {
 
   toggleGrid() {
     this.snap = !this.snap;
+    document.getElementById('editor-canvas').classList.toggle('grid-on', this.snap);
+    document.getElementById('editor-grid').setAttribute('aria-pressed', String(this.snap));
     document.getElementById('editor-grid').textContent = this.snap ? '网格：开' : '网格：关';
   },
 
@@ -226,6 +266,10 @@ document.getElementById('editor-cancel').addEventListener('click', () => Editor.
 document.getElementById('editor-undo').addEventListener('click', () => Editor.undo());
 document.getElementById('editor-reset').addEventListener('click', () => Editor.reset());
 document.getElementById('editor-grid').addEventListener('click', () => Editor.toggleGrid());
+document.getElementById('fine-mode').addEventListener('change', () => Editor.showStepLabels());
+document.querySelectorAll('#editor-fine button').forEach(button =>
+  button.addEventListener('click', () => Editor.step(Number(button.dataset.step))));
+Editor.showStepLabels();
 document.getElementById('editor-add').addEventListener('click', () => Editor.addKey());
 document.getElementById('editor-delete').addEventListener('click', () => Editor.removeKey());
 document.getElementById('editor-setkey').addEventListener('click', () => Editor.setKey());
