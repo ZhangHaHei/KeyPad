@@ -65,6 +65,18 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
             require(orientation in listOf("portrait", "landscape"))
             return PadLayout(orientation, emptyList())
         }
+        fun reading(orientation: String): PadLayout {
+            require(orientation in listOf("portrait", "landscape"))
+            val p = if (orientation == "landscape") listOf(
+                listOf(.10f,.25f,.38f,.50f), listOf(.52f,.25f,.38f,.50f)
+            ) else listOf(
+                listOf(.20f,.30f,.60f,.15f), listOf(.20f,.55f,.60f,.15f)
+            )
+            val ids = listOf("page_up","page_down")
+            val labels = listOf("上一页","下一页")
+            val keys = listOf("PAGE_UP","PAGE_DOWN")
+            return PadLayout(orientation, ids.mapIndexed { i,id -> PadKey(id,labels[i],keys[i],p[i][0],p[i][1],p[i][2],p[i][3]) })
+        }
     }
 }
 

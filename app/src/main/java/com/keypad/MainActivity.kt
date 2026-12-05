@@ -151,12 +151,13 @@ class MainActivity : Activity() {
 
     private fun templateVariants(name: String): Map<String, PadLayout> = when (name) {
         "WASD" -> listOf("portrait", "landscape").associateWith { PadLayout.wasd(it) }
+        "阅读" -> listOf("portrait", "landscape").associateWith { PadLayout.reading(it) }
         "空白" -> listOf("portrait", "landscape").associateWith { PadLayout.empty(it) }
         else -> LayoutRepository.defaults()
     }
 
     private fun createLayout() {
-        val templates = listOf("方向键", "WASD", "空白")
+        val templates = listOf("方向键", "WASD", "阅读", "空白")
         AlertDialog.Builder(this).setTitle("选择模板")
             .setItems(templates.toTypedArray()) { _, i -> askNewName(templates[i]) }
             .setNegativeButton("取消", null).show()
@@ -234,8 +235,22 @@ class MainActivity : Activity() {
         if (!src.exists()) { toast("未找到导入文件：${src.absolutePath}"); return }
         try {
             val imported = LayoutRepository.decodeCollection(src.readText())
-            if (persist(imported)) { showHome(); toast("导入成功：${imported.profiles.size} 个布局") }
+            var profiles = layouts.profiles
+            var selected = layouts.selected
+            imported.profiles.forEach { (name, variants) ->
+                val unique = uniqueProfileName(name, profiles)
+                profiles = profiles + (unique to variants)
+                if (name == imported.selected) selected = unique
+            }
+            if (persist(LayoutCollection(selected, profiles))) { showHome(); toast("导入成功：新增 ${imported.profiles.size} 个布局") }
         } catch (e: Exception) { toast("导入失败（文件损坏）：${e.message}") }
+    }
+
+    private fun uniqueProfileName(name: String, profiles: Map<String, Map<String, PadLayout>>): String {
+        if (name !in profiles) return name
+        var n = 2
+        while ("$name ($n)" in profiles) n++
+        return "$name ($n)"
     }
 
     private fun persist(next: LayoutCollection): Boolean = try {
