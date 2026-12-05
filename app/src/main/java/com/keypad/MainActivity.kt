@@ -51,6 +51,7 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("keypad", MODE_PRIVATE) }
     private val vibrator by lazy { getSystemService(Vibrator::class.java) }
     private var vibrateEnabled = false
+    private var autoReconnectPending = false
     private var resumed = false
     private val backgroundColor = Color.rgb(16, 23, 30)
     private val surface = Color.rgb(34, 46, 57)
@@ -264,6 +265,11 @@ class MainActivity : Activity() {
     private fun updateStatus() {
         if (!::status.isInitialized) return
         if (controlling && !connection.engine.connected) { showHome(); return }
+        maybeAutoReconnect()
+        if (connection.state == ConnectionManager.State.CONNECTED) {
+            val addr = connection.connectedAddress
+            if (addr.isNotEmpty()) prefs.edit().putString("lastDevice", addr).apply()
+        }
         status.text = "${connection.state}\n${connection.detail}"
         enter.isEnabled = connection.state == ConnectionManager.State.CONNECTED && connection.engine.connected
         enter.alpha = if (enter.isEnabled) 1f else .45f
@@ -271,6 +277,16 @@ class MainActivity : Activity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
+    private fun maybeAutoReconnect() {
+        if (!autoReconnectPending) return
+        if (connection.state != ConnectionManager.State.READY) return
+        autoReconnectPending = false
+        val addr = prefs.getString("lastDevice", null) ?: return
+        val device = connection.pairedDevices().firstOrNull { it.address == addr }
+        if (device != null) connection.connect(device)
+        else prefs.edit().remove("lastDevice").apply()
+    }
+
     private fun enable() {
         if (!connection.hasPermission() && Build.VERSION.SDK_INT >= 31) {
             requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 10)
@@ -750,6 +766,8 @@ class MainActivity : Activity() {
         super.onResume()
         resumed = true
         connection.onResume()
+        autoReconnectPending = prefs.getString("lastDevice", null) != null
+        maybeAutoReconnect()
     }
     override fun onPause() {
         resumed = false
