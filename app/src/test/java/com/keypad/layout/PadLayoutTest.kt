@@ -144,4 +144,27 @@ class PadLayoutTest {
         assertFalse(five.removeKey("nonexistent"))
         assertEquals(5, five.layout.buttons.size)
     }
+    @Test fun setKeyValueChangesUsageAndUndoRestoresIt() {
+        val state = LayoutEditorState(PadLayout.default("portrait"))
+        val original = state.layout
+        assertTrue(state.setKeyValue("up", "ENTER"))
+        assertEquals("ENTER", state.layout.buttons.first { it.id == "up" }.key)
+        assertNotEquals(original, state.layout)
+        state.undo()
+        assertEquals(original, state.layout)
+    }
+    @Test fun setKeyValueRejectsInvalidOrUnknown() {
+        val state = LayoutEditorState(PadLayout.default("portrait"))
+        assertFalse(state.setKeyValue("up", "NOT_A_KEY"))
+        assertFalse(state.setKeyValue("nope", "ENTER"))
+        assertEquals(PadLayout.default("portrait"), state.layout)
+    }
+    @Test fun setLabelChangesTextAndUndoRestoresIt() {
+        val state = LayoutEditorState(PadLayout.default("portrait"))
+        val original = state.layout
+        assertTrue(state.setLabel("up", "跳"))
+        assertEquals("跳", state.layout.buttons.first { it.id == "up" }.label)
+        state.undo()
+        assertEquals(original, state.layout)
+    }
 }

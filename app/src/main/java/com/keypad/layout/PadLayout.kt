@@ -119,5 +119,23 @@ class LayoutEditorState(initial: PadLayout) {
         layout = layout.copy(buttons = layout.buttons.filter { it.id != id })
         return true
     }
+    fun setKeyValue(id: String, key: String): Boolean {
+        if (KeyCatalog.usages[key] == null) return false
+        val current = layout.buttons.firstOrNull { it.id == id } ?: return false
+        if (current.key == key) return false
+        finishDrag(false)
+        remember(layout)
+        layout = layout.copy(buttons = layout.buttons.map { if (it.id == id) it.copy(key = key) else it })
+        return true
+    }
+    fun setLabel(id: String, label: String): Boolean {
+        if (label.isBlank() || label.length > 24) return false
+        val current = layout.buttons.firstOrNull { it.id == id } ?: return false
+        if (current.label == label) return false
+        finishDrag(false)
+        remember(layout)
+        layout = layout.copy(buttons = layout.buttons.map { if (it.id == id) it.copy(label = label) else it })
+        return true
+    }
     private fun remember(value: PadLayout) { if (history.size == 50) history.removeFirst(); history.addLast(value) }
 }

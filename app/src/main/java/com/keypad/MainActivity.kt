@@ -317,6 +317,12 @@ class MainActivity : Activity() {
             else if (state.removeKey(selected)) renderEditor()
         }, LinearLayout.LayoutParams(0, -2, 1f))
         controls.addView(keyRow)
+        controls.addView(button("改键值") { pickKey { name ->
+            if (state.setKeyValue(selected, name)) {
+                state.setLabel(selected, KeyCatalog.displayLabel(name))
+                renderEditor()
+            }
+        } })
         val arrows = LinearLayout(this)
         var sizing = false
         fun updateArrows() {
