@@ -1,5 +1,6 @@
 :root { color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
   font-family: -apple-system, system-ui, sans-serif;
@@ -33,6 +34,9 @@ button {
   margin: 4px 4px 4px 0;
 }
 button:active { opacity: 0.8; }
+.devices { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
+.devices button { background: #2e4a5c; color: #eef4f7; text-align: left; }
+.row { display: flex; gap: 4px; }
 
 /* 控制器 */
 #controller { position: fixed; inset: 0; display: flex; flex-direction: column; }

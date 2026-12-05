@@ -153,6 +153,31 @@ class MainActivity : Activity() {
                 "getStatus" -> {
                     replyOk(replyProxy, id, JSONObject().put("state", connection.state.name).put("detail", connection.detail))
                 }
+                "enable" -> {
+                    enable()
+                    replyOk(replyProxy, id, JSONObject())
+                }
+                "discoverable" -> {
+                    discoverable()
+                    replyOk(replyProxy, id, JSONObject())
+                }
+                "listPairedDevices" -> {
+                    val devices = JSONArray()
+                    connection.pairedDevices().forEach { d ->
+                        devices.put(JSONObject().put("name", d.name ?: "未命名").put("address", d.address))
+                    }
+                    replyOk(replyProxy, id, JSONObject().put("devices", devices))
+                }
+                "connect" -> {
+                    val address = payload?.optString("address", "") ?: ""
+                    val device = connection.pairedDevices().firstOrNull { it.address == address }
+                    if (device == null) replyError(replyProxy, id, "未找到该设备")
+                    else { connection.connect(device); replyOk(replyProxy, id, JSONObject()) }
+                }
+                "disconnect" -> {
+                    connection.disconnect()
+                    replyOk(replyProxy, id, JSONObject())
+                }
                 "openController" -> {
                     val direction = orientation()
                     val layout = layouts.current.getValue(direction)
