@@ -1,17 +1,31 @@
 // 控制器：渲染按键、处理指针事件、通过桥调用原生 KeyboardEngine。
 const Controller = {
   sessionId: null,
+  vibrate: false,
 
   async enter() {
     try {
       const c = await Bridge.call('openController');
       this.sessionId = c.sessionId;
       this.render(c.buttons);
+      this.syncVibrate();
       document.getElementById('home').hidden = true;
       document.getElementById('controller').hidden = false;
     } catch (e) {
       document.getElementById('status').textContent = '无法进入控制器：' + e.message;
     }
+  },
+
+  async syncVibrate() {
+    const s = await Bridge.call('getStatus');
+    this.vibrate = !!s.vibrate;
+    document.getElementById('vibrate-toggle').textContent = this.vibrate ? '震动开' : '震动关';
+  },
+
+  toggleVibrate() {
+    this.vibrate = !this.vibrate;
+    Bridge.call('setVibrate', { enabled: this.vibrate });
+    document.getElementById('vibrate-toggle').textContent = this.vibrate ? '震动开' : '震动关';
   },
 
   exit() {
@@ -60,4 +74,5 @@ const Controller = {
 };
 
 document.getElementById('release-all').addEventListener('click', () => Controller.releaseAll());
+document.getElementById('vibrate-toggle').addEventListener('click', () => Controller.toggleVibrate());
 document.getElementById('exit-controller').addEventListener('click', () => Controller.exit());
