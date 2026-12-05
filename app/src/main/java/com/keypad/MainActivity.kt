@@ -367,7 +367,7 @@ class MainActivity : Activity() {
         tools.addView(button("撤销") { state.undo(); renderEditor() }, LinearLayout.LayoutParams(0,-2,1f))
         tools.addView(button("重置") { state.reset(); renderEditor() }, LinearLayout.LayoutParams(0,-2,1f))
         val snapButton = button("网格：关") {}
-        snapButton.setOnClickListener { snap=!snap; canvas.snap=snap; snapButton.text=if (snap) "网格：开" else "网格：关" }
+        snapButton.setOnClickListener { snap=!snap; canvas.snap=snap; snapButton.text=if (snap) "网格：开" else "网格：关"; canvas.invalidate() }
         tools.addView(snapButton, LinearLayout.LayoutParams(0,-2,1f))
         controls.addView(tools)
         val keyRow = LinearLayout(this)
@@ -474,8 +474,27 @@ class MainActivity : Activity() {
         private var startY = 0f
         private var resizing = false
         private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(50, 255, 255, 255); strokeWidth = dp(1).toFloat()
+        }
         private fun handleRadius(key: View) = minOf(dp(9).toFloat(), key.width / 5f, key.height / 5f)
+        private fun drawGrid(canvas: Canvas) {
+            val frame = LayoutGeometry.fit(width, height, state.layout.orientation)
+            var x = 0f
+            while (x <= 1.0001f) {
+                val px = frame.left + x * frame.width
+                canvas.drawLine(px, frame.top, px, frame.top + frame.height, gridPaint)
+                x += 0.025f
+            }
+            var y = 0f
+            while (y <= 1.0001f) {
+                val py = frame.top + y * frame.height
+                canvas.drawLine(frame.left, py, frame.left + frame.width, py, gridPaint)
+                y += 0.025f
+            }
+        }
         override fun dispatchDraw(canvas: Canvas) {
+            if (snap) drawGrid(canvas)
             super.dispatchDraw(canvas)
             val key = keys[selectedId] ?: return
             val radius = handleRadius(key)
