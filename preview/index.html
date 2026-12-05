@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>KeyPad · 开发验证台</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><a class="brand" href="index.html"><span class="brandmark" aria-hidden="true">K</span> KeyPad<span class="tag">开发验证台</span></a><span class="offline">本地运行 / M0</span></header>
+<main>
+<section class="intro"><div><p class="eyebrow">YOUR PHONE. YOUR CONTROLS.</p><h1>让每一次按下，<br>都恰到好处。</h1><p class="sub">用手机控制电脑，从五个按键开始。<br>验证真实的按住、组合与释放，再构建你的专属布局。</p></div><aside><span class="step-number">01 <span>/ 04</span></span><h2>先让连接成立</h2><p>当前阶段：原生五键 HID 验证。<br>完整布局编辑器尚未开放。</p><a href="host-test.html">打开 Windows 按键检测页 <span aria-hidden="true">↗</span></a></aside></section>
+<div class="section-heading"><h2>五键交互预览</h2><span class="tag">浏览器模拟 · 不发送蓝牙</span></div>
+<section class="controller" aria-label="五键交互预览">
+<div class="controller-top"><span><span class="dot" aria-hidden="true"></span> 方向控制器</span><button id="release">释放全部</button></div>
+<div class="pad" id="pad"><button class="key up" data-key="ARROW_UP" aria-label="方向上" aria-pressed="false">↑</button><button class="key left" data-key="ARROW_LEFT" aria-label="方向左" aria-pressed="false">←</button><button class="key down" data-key="ARROW_DOWN" aria-label="方向下" aria-pressed="false">↓</button><button class="key right" data-key="ARROW_RIGHT" aria-label="方向右" aria-pressed="false">→</button><button class="key space" data-key="SPACE" aria-label="空格" aria-pressed="false"><span>SPACE</span><small>空格</small></button></div>
+<div class="controller-bottom"><span>按住保持 / 多指同时按下 / 松开释放</span><output id="pressed" aria-live="polite">全部已释放</output></div>
+</section>
+<section class="milestones" aria-label="开发阶段"><article class="current"><span>01 · 当前</span><h3>蓝牙验证</h3><p>原生五键 + 输入状态机<br>等待真机验收</p></article><article><span>02 · 待开发</span><h3>Web 控制器</h3><p>本地 WebView + 安全桥接<br>浏览器 Mock</p></article><article><span>03 · 待开发</span><h3>自由布局</h3><p>拖动、缩放与映射<br>保存你的控制方案</p></article><article><span>04 · 待验收</span><h3>稳定与打磨</h3><p>异常恢复与全屏体验<br>两小时持续控制</p></article></section>
+<footer>这里展示交互方向，不代表 Android 实机截图。真实蓝牙状态以手机 App 和 Windows 检测结果为准。</footer>
+</main><script type="module" src="preview.js"></script></body></html>

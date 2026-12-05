@@ -1,0 +1,7 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>KeyPad · Windows 按键检测</title><link rel="stylesheet" href="style.css"></head>
+<body><header><a class="brand" href="index.html">KeyPad / 按键检测</a><span class="tag">Windows 主机验证</span></header><main>
+<p class="eyebrow">HARDWARE ACCEPTANCE</p><h1>看见真实的输入。</h1><p class="sub">先在手机连接电脑、进入五键控制器，再点击下方“开始检测”。<br>此页只读取浏览器收到的键盘事件，不需要安装接收软件。</p>
+<section class="tester"><div class="test-actions"><button id="start">开始检测</button><button id="stop">停止检测</button><button id="download">导出检测记录</button></div><p id="state" class="notice" aria-live="polite">尚未开始；点击开始后，保持此窗口在前台。</p><div class="key-state" id="keys"><span data-code="ArrowUp">↑</span><span data-code="ArrowLeft">←</span><span data-code="ArrowDown">↓</span><span data-code="ArrowRight">→</span><span data-code="Space">SPACE</span></div><output id="held">全部已释放</output><pre id="log" aria-label="按键事件记录"></pre></section>
+<h2>按这个顺序检查</h2><ol><li>按住手机 → 10 秒，观察右键持续亮起；松开后应熄灭。</li><li>按住 →，再按住 SPACE；先松开 SPACE，右键应保持亮起。</li><li>重复组合，换成先松开 →；SPACE 应保持亮起。</li><li>按住任意键时退出手机控制器，确认收到 keyup。</li><li>断线、重连后重新开始检测，确认没有旧按键被重放。</li></ol>
+<p class="sub">浏览器无法区分笔记本键盘和蓝牙键盘，请测试时只操作手机。页面失焦会清空显示并停止检测；失焦后的结果不能证明主机收到释放。Ctrl / Alt / Win 等系统快捷键请在专门环境测试。</p>
+</main><script type="module" src="host-test.js"></script></body></html>

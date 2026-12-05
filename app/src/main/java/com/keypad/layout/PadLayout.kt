@@ -1,0 +1,85 @@
+package com.keypad.layout
+
+import com.keypad.keyboard.KeyCatalog
+import kotlin.math.round
+
+data class PadKey(val id: String, val label: String, val key: String,
+    val x: Float, val y: Float, val width: Float, val height: Float)
+
+data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
+    fun validate(): String? {
+        if (orientation !in listOf("portrait", "landscape")) return "布局方向无效"
+        if (buttons.map { it.id }.toSet() != KeyCatalog.fiveKeys.keys || buttons.size != 5) return "五键布局数据不完整"
+        for (b in buttons) {
+            if (KeyCatalog.usages[b.key] != KeyCatalog.fiveKeys[b.id]) return "按键映射无效"
+            if (b.label.isBlank() || b.label.length > 24) return "按键名称无效"
+            if (listOf(b.x,b.y,b.width,b.height).any { !it.isFinite() } || b.width <= 0 || b.height <= 0 ||
+                b.x < 0 || b.y < 0 || b.x+b.width > 1.00001f || b.y+b.height > 1.00001f) return "按键超出画布"
+        }
+        if (overlappingIds().isNotEmpty()) return "按键重叠，请移动红色按键后再保存"
+        return null
+    }
+    fun overlappingIds(): Set<String> = buildSet {
+        for (i in buttons.indices) for (j in i+1 until buttons.size) {
+            val a=buttons[i]; val b=buttons[j]
+            if (a.x < b.x+b.width-0.00001f && a.x+a.width > b.x+0.00001f &&
+                a.y < b.y+b.height-0.00001f && a.y+a.height > b.y+0.00001f) { add(a.id); add(b.id) }
+        }
+    }
+    fun move(id: String, x: Float, y: Float, snap: Boolean = false): PadLayout {
+        if (!x.isFinite() || !y.isFinite()) return this
+        fun align(v: Float) = if (snap) round(v / .025f) * .025f else v
+        return copy(buttons = buttons.map { b -> if (b.id != id) b else b.copy(
+            x=align(x).coerceIn(0f,1f-b.width), y=align(y).coerceIn(0f,1f-b.height)) })
+    }
+    companion object {
+        fun default(orientation: String): PadLayout {
+            require(orientation in listOf("portrait", "landscape"))
+            val p = if (orientation == "landscape") listOf(
+                listOf(.19f,.10f,.14f,.32f), listOf(.03f,.46f,.14f,.32f), listOf(.19f,.46f,.14f,.32f),
+                listOf(.35f,.46f,.14f,.32f), listOf(.64f,.30f,.32f,.48f)
+            ) else listOf(
+                listOf(.36f,.05f,.28f,.18f), listOf(.04f,.26f,.28f,.18f), listOf(.36f,.26f,.28f,.18f),
+                listOf(.68f,.26f,.28f,.18f), listOf(.12f,.60f,.76f,.25f)
+            )
+            val labels = listOf("↑","←","↓","→","SPACE")
+            val names = listOf("ARROW_UP","ARROW_LEFT","ARROW_DOWN","ARROW_RIGHT","SPACE")
+            return PadLayout(orientation, KeyCatalog.fiveKeys.keys.mapIndexed { i,id ->
+                PadKey(id,labels[i],names[i],p[i][0],p[i][1],p[i][2],p[i][3])
+            })
+        }
+    }
+}
+
+class LayoutEditorState(initial: PadLayout) {
+    var layout = initial
+        private set
+    private val history = ArrayDeque<PadLayout>()
+    private var dragStart: PadLayout? = null
+    private var dragId: String? = null
+    val canUndo get() = history.isNotEmpty()
+    fun beginDrag(id: String): Boolean {
+        if (dragStart != null || layout.buttons.none { it.id == id }) return false
+        dragStart = layout; dragId = id; return true
+    }
+    fun moveTo(x: Float, y: Float, snap: Boolean) {
+        val id = dragId ?: return
+        layout = layout.move(id,x,y,snap)
+    }
+    fun finishDrag(commit: Boolean) {
+        val before = dragStart ?: return
+        if (!commit) layout=before else if (before != layout) remember(before)
+        dragStart=null; dragId=null
+    }
+    fun nudge(id: String, dx: Float, dy: Float) {
+        val b=layout.buttons.find { it.id==id } ?: return
+        if (beginDrag(id)) { moveTo(b.x+dx,b.y+dy,false); finishDrag(true) }
+    }
+    fun reset() {
+        finishDrag(false)
+        val replacement=PadLayout.default(layout.orientation)
+        if (replacement != layout) { remember(layout); layout=replacement }
+    }
+    fun undo() { finishDrag(false); if (history.isNotEmpty()) layout=history.removeLast() }
+    private fun remember(value: PadLayout) { if (history.size == 50) history.removeFirst(); history.addLast(value) }
+}

@@ -1,0 +1,94 @@
+# KeyPad
+
+把 Android 手机变成离线蓝牙键盘。手机通过标准 Bluetooth HID 向 Windows 发送键盘报告，电脑无需接收端软件。
+
+**当前是 `0.2.0-drag`：五键布局可在手机上拖动、保存、恢复。** 蓝牙 HID 的 Windows 连接仍在真机验收中，完整 MVP 尚未完成。
+
+## 查看效果和进度
+
+- 双击 `preview.bat`，在浏览器打开 <http://127.0.0.1:8080>。这是五键交互方向预览；拖拽编辑请在手机 App 中查看。
+- 在 Windows 打开 <http://127.0.0.1:8080/host-test.html>，用于观察真实键盘输入，支持导出最近 2000 条事件。
+- [docs/PROGRESS.md](docs/PROGRESS.md)：已完成内容、验证证据、剩余阶段；每次交付更新。
+- [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)：真机验收步骤和结果表。
+- 单元测试 HTML 报告：`app/build/reports/tests/testDebugUnitTest/index.html`。
+- Lint HTML 报告：`app/build/reports/lint-results-debug.html`。
+
+预览服务只绑定本机 `127.0.0.1`；不对局域网开放，也不进入 APK。关闭终端或按 Ctrl+C 可停止手动启动的服务。
+
+## 构建与安装（Windows）
+
+本机便携环境：`D:\Coding\KeyPadDev`。脚本只修改当前进程的环境变量，不影响系统原有 Java 8 和 ADB。
+
+```powershell
+.\build.bat           # 编译 APK + JVM 单元测试 + Android Lint
+.\install.bat         # 安装已有 debug APK 并启动
+.\preview.bat         # Python 本地预览服务
+```
+
+APK：`app/build/outputs/apk/debug/app-debug.apk`。调试包可重复安装，不需要 Android Studio、模拟器或 Node.js。
+
+若小米系统拒绝 USB 安装，最新 APK 也已复制到手机 `Download/KeyPad-0.2.0-drag.apk`，可在手机文件管理器中覆盖安装。
+
+## 拖拽布局
+
+在 App 首页点“编辑五键布局（无需蓝牙连接）”。按住并移动 ↑、←、↓、→ 或 SPACE；松开后点“保存”。支持撤销、重置、可选 2.5% 网格吸附；点选按键后可用方向按钮每次微调 1%。按键越界会被限制在画布内，重叠会标红并阻止保存。点击“取消”会丢弃本次修改。
+
+竖屏和横屏有各自独立的布局；将手机旋转到所需方向后再编辑。布局保存在 App 私有目录，重启后仍会加载；蓝牙连接成功时控制器使用对应方向的已保存位置。编辑期间先关闭控制会话，不发送按键。此阶段只移动固定五键；增加/删除、缩放、映射与多个布局仍属后续功能。
+
+其他便携目录可设置 `KEYPAD_DEV_HOME`；同步修改本机未跟踪的 `local.properties`。有多个手机时：`.\install.bat -s <设备序列号>`。
+
+本次首次联网构建使用了电脑已有的代理。若命令行访问官方仓库失败，可只在当前 PowerShell 中设置（端口以实际配置为准）：
+
+```powershell
+$env:GRADLE_OPTS='-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7890 -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=7890'
+.\build.bat
+```
+
+缓存齐全后可运行 `.\build.bat --offline`。不在仓库内固定任何代理设置。
+
+## 手机上操作
+
+1. 开启 USB 调试；小米可能还需要“USB 安装”，解锁并确认安装提示。
+2. 打开“KeyPad 验证版”，点击“检查并启用蓝牙键盘”，允许附近设备权限。系统蓝牙必须开启。
+3. 若之前配对过但无法连接，在 Windows 删除 Xiaomi 15，并在手机蓝牙设置中取消电脑的配对；随后返回 KeyPad。
+4. 等待 `READY`。点“让电脑发现手机”，允许 120 秒可发现，随即返回 KeyPad 保持页面打开。**从 Windows 添加手机**并确认配对，不要在手机设置里主动连接电脑。App 会临时运行最多 3 分钟的配对前台服务，避免系统配对页遮挡时注销 HID。完成后点“选择已配对电脑”。
+5. 等待 `CONNECTED`，进入五键控制器。在电脑检测页点“开始检测”，再操作手机。
+
+如果旧配对没有识别为键盘，可在两端删除该配对，在 App 已显示 `READY` 的情况下重新配对。不要将“已配对”当作 HID 已连接。
+
+控制器支持多指按下，同键多指引用计数，滑出原按钮仍保持到松开。退出、失焦、后台、屏幕旋转会释放并关闭会话。M0 旋转会回首页；前台重新进入控制即可。暂不保证后台连接。
+
+## 当前结构
+
+```text
+app/src/main/java/com/keypad/
+  MainActivity.kt                  原生配对引导与五键验证 UI
+  bluetooth/ConnectionManager.kt  HID 注册、连接、报告回调、超时与资源释放
+  keyboard/KeyboardEngine.kt      与 Android 解耦的输入状态机
+  keyboard/HidReportEncoder.kt    无 Report ID 的 8 字节 6KRO 报告
+  keyboard/KeyCatalog.kt          HID 键值目录（M0 UI 仅暴露五键）
+  layout/                          五键布局校验、编辑状态、原子 JSON 存储
+app/src/test/                     JVM JUnit 测试
+preview/                          交互方向预览和 Windows 按键检测页
+docs/                             进度、架构决策与验收记录
+```
+
+核心输入和 HID 回调都在 Android 主线程串行处理。状态变更才发送报告；主机请求同步、释放和重连除外。普通键超过 6 个会拒绝新触点；修饰键不占 6 个槽位。发送失败关闭会话，重连先发空报告，旧会话不能重放。
+
+## 日志
+
+使用环境文档中的便携开发终端，或直接指定新版 ADB：
+
+```powershell
+& D:\Coding\KeyPadDev\tools\android-sdk\platform-tools\adb.exe logcat -s KeyPadHid AndroidRuntime
+```
+
+不记录输入内容，不申请互联网、扫描或定位权限。只在用户主动请求可发现时申请广播权限。
+
+`0.1.1-m0` 增加 `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_CONNECTED_DEVICE`，仅在配对流程临时使用；进入控制器、断开、退出 App 或 3 分钟到期会结束。后台和失焦仍会释放输入，不提供后台控制保证。连接握手等待上限改为 45 秒，给 Windows 首次发现驱动留出时间。
+
+## 技术版本
+
+JDK 17 / AGP 8.13.2 / Gradle 8.13 / Kotlin 2.3.10 / compileSdk 36 / minSdk 28 / targetSdk 34。
+
+targetSdk 34 是 M0 侧载验证阶段的明确选择，暂缓 Android 15+ 强制边到边布局与大屏行为迁移；不是上架配置。目标手机 Android 17 的兼容表现必须真机测试。升级目标版本列入 M3。决策与官方依据见 [docs/DECISIONS.md](docs/DECISIONS.md)。

@@ -1,0 +1,31 @@
+package com.keypad.keyboard
+
+object HidReportEncoder {
+    const val REPORT_ID = 0 // Descriptor deliberately has no Report ID item; boot/report use 8 bytes.
+    const val MAX_KEYS = 6
+
+    fun encode(usages: Collection<Int>): ByteArray {
+        require(usages.all { it in 4..0x65 || it in 0xE0..0xE7 }) { "Invalid keyboard usage" }
+        val keys = usages.distinct()
+        val ordinary = keys.filter { it < 0xE0 }
+        require(ordinary.size <= MAX_KEYS) { "6KRO limit exceeded" }
+        return ByteArray(8).also { report ->
+            keys.filter { it >= 0xE0 }.forEach {
+                report[0] = (report[0].toInt() or (1 shl (it - 0xE0))).toByte()
+            }
+            ordinary.forEachIndexed { index, usage -> report[index + 2] = usage.toByte() }
+        }
+    }
+
+    // USB HID boot keyboard: 8 modifier bits, reserved byte, six usages, five LED bits.
+    val descriptor: ByteArray = intArrayOf(
+        0x05,0x01, 0x09,0x06, 0xA1,0x01,
+        0x05,0x07, 0x19,0xE0, 0x29,0xE7, 0x15,0x00, 0x25,0x01,
+        0x75,0x01, 0x95,0x08, 0x81,0x02,
+        0x95,0x01, 0x75,0x08, 0x81,0x01,
+        0x95,0x05, 0x75,0x01, 0x05,0x08, 0x19,0x01, 0x29,0x05, 0x91,0x02,
+        0x95,0x01, 0x75,0x03, 0x91,0x01,
+        0x95,0x06, 0x75,0x08, 0x15,0x00, 0x25,0x65,
+        0x05,0x07, 0x19,0x00, 0x29,0x65, 0x81,0x00, 0xC0
+    ).map { it.toByte() }.toByteArray()
+}

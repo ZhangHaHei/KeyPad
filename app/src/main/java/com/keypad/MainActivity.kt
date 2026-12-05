@@ -1,0 +1,398 @@
+package com.keypad
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ResultReceiver
+import android.provider.Settings
+import android.view.*
+import android.widget.*
+import com.keypad.bluetooth.ConnectionManager
+import com.keypad.bluetooth.PairingService
+import com.keypad.keyboard.KeyCatalog
+import com.keypad.keyboard.KeyboardEngine
+import com.keypad.layout.LayoutEditorState
+import com.keypad.layout.LayoutGeometry
+import com.keypad.layout.LayoutRepository
+import com.keypad.layout.PadKey
+import com.keypad.layout.PadLayout
+import android.content.pm.ActivityInfo
+
+@SuppressLint("SetTextI18n")
+class MainActivity : Activity() {
+    private lateinit var connection: ConnectionManager
+    private lateinit var status: TextView
+    private lateinit var enter: Button
+    private var pad: PadView? = null
+    private var controlling = false
+    private var editing = false
+    private lateinit var layouts: MutableMap<String, PadLayout>
+    private lateinit var layoutRepository: LayoutRepository
+    private var editState: LayoutEditorState? = null
+    private var resumed = false
+    private val backgroundColor = Color.rgb(16, 23, 30)
+    private val surface = Color.rgb(34, 46, 57)
+    private val foregroundColor = Color.rgb(238, 244, 247)
+    private val muted = Color.rgb(169, 184, 196)
+    private val accent = Color.rgb(168, 237, 186)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        connection = ConnectionManager(this) { updateStatus() }
+        layoutRepository = LayoutRepository(this)
+        layouts = layoutRepository.load().toMutableMap()
+        showHome()
+    }
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    private fun text(value: String, size: Float = 16f, color: Int = foregroundColor) = TextView(this).apply {
+        text = value; textSize = size; setTextColor(color); setPadding(0, dp(8), 0, dp(8))
+    }
+    private fun button(value: String, action: () -> Unit) = Button(this).apply {
+        text = value; isAllCaps = false; textSize = 16f; minHeight = dp(52)
+        setTextColor(foregroundColor); backgroundTintList = ColorStateList.valueOf(surface)
+        setOnClickListener { action() }
+    }
+    private fun column() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(16), dp(24), dp(24)); setBackgroundColor(backgroundColor)
+    }
+    private fun showHome() {
+        controlling = false; editing = false; editState = null; pad?.clearVisuals(); pad = null
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        connection.engine.closeSession()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        val body = column()
+        body.addView(text("KEYPAD  /  M0", 13f, accent).apply { letterSpacing = .16f })
+        body.addView(text("把手机变成\n你的控制器。", 32f).apply { setTypeface(null, Typeface.BOLD) })
+        body.addView(text("先验证蓝牙，再自由定制。\n五键位置现可拖动并保存。", 16f, muted))
+        layoutRepository.warning?.let { body.addView(text(it, 14f, Color.rgb(255,180,145))) }
+        status = text("", 16f, accent).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        body.addView(status)
+        body.addView(button("1  检查并启用蓝牙键盘") { enable() })
+        body.addView(button("2  让电脑发现手机（120 秒）") { discoverable() })
+        body.addView(button("3  选择已配对电脑") { selectDevice() })
+        enter = button("进入五键控制器") { showController() }.apply {
+            setTextColor(backgroundColor); backgroundTintList = ColorStateList.valueOf(accent)
+        }
+        body.addView(enter)
+        body.addView(button("编辑五键布局（无需蓝牙连接）") { showEditor() })
+        val row = LinearLayout(this)
+        row.addView(button("系统蓝牙设置") { launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(button("断开连接") { stopPairing(); connection.disconnect() }, LinearLayout.LayoutParams(0, -2, 1f))
+        body.addView(row)
+        body.addView(text("验证顺序", 20f))
+        body.addView(text("首次或连接超时：先在两端删除旧配对。点击上方第 2 步并允许发现，返回 KeyPad 保持此页打开，再从 Windows 添加这部手机。不要在手机蓝牙设置里主动连接电脑。\n\n配对完成后点第 3 步连接。在电脑检测页按住 → 10 秒，再同时按 SPACE，分别松开。\n\n配对期间会短暂显示通知（最多 3 分钟）。后台与失焦仍会释放所有按键。", 15f, muted))
+        body.addView(text("本地运行 · 无网络权限 · 无电脑接收端\n${BuildConfig.VERSION_NAME}  /  Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}", 12f, muted))
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(body) })
+        updateStatus()
+    }
+    private fun updateStatus() {
+        if (!::status.isInitialized) return
+        if (controlling && !connection.engine.connected) { showHome(); return }
+        status.text = "${connection.state}\n${connection.detail}"
+        enter.isEnabled = connection.state == ConnectionManager.State.CONNECTED && connection.engine.connected
+        enter.alpha = if (enter.isEnabled) 1f else .45f
+        if (connection.state == ConnectionManager.State.READY || connection.state == ConnectionManager.State.CONNECTING || controlling || editing)
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+    private fun enable() {
+        if (!connection.hasPermission() && Build.VERSION.SDK_INT >= 31) {
+            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 10)
+        } else connection.start()
+    }
+    private fun discoverable() {
+        if (!connection.hasPermission()) { enable(); return }
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_ADVERTISE), 11); return
+        }
+        connection.start()
+        if (connection.state != ConnectionManager.State.READY && connection.state != ConnectionManager.State.CONNECTED) {
+            toast("请先开启系统蓝牙并等待 HID 注册成功"); return
+        }
+        // Wait for startForeground acknowledgement before the system dialog can cover this Activity.
+        val ready = object : ResultReceiver(Handler(Looper.getMainLooper())) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                if (!resumed || isFinishing || isDestroyed) { stopPairing(); return }
+                if (resultCode != 1) { toast("无法保持配对服务，请重试并查看日志"); return }
+                @Suppress("DEPRECATION")
+                try {
+                    startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                        .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120), 20)
+                } catch (_: RuntimeException) { stopPairing(); toast("无法打开系统可发现请求") }
+            }
+        }
+        try { startForegroundService(Intent(this, PairingService::class.java).putExtra("ready", ready)) }
+        catch (_: RuntimeException) { toast("系统拒绝配对服务，请保持 App 前台并重试") }
+    }
+    private fun stopPairing() { stopService(Intent(this, PairingService::class.java)) }
+    @Deprecated("Platform activity result for M0")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 20) {
+            if (resultCode == RESULT_CANCELED) stopPairing()
+            else toast("请保持此页打开，从 Windows 添加手机并确认配对")
+        }
+    }
+    @SuppressLint("MissingPermission")
+    private fun selectDevice() {
+        if (connection.state != ConnectionManager.State.READY) { toast("请先检查并启用，等待 READY；已有连接请先断开"); return }
+        val devices = connection.pairedDevices()
+        if (devices.isEmpty()) { toast("没有已配对设备，请从 Windows 添加蓝牙设备"); return }
+        try {
+            AlertDialog.Builder(this).setTitle("选择 Windows 电脑")
+                .setItems(devices.map { "${it.name ?: "未命名设备"}\n${it.address}" }.toTypedArray()) { _, which -> connection.connect(devices[which]) }
+                .setNegativeButton("取消", null).show()
+        } catch (_: SecurityException) { enable() }
+    }
+    private fun launch(intent: Intent) {
+        try { startActivity(intent) } catch (_: RuntimeException) { toast("无法打开系统页面，请手动打开蓝牙设置") }
+    }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+            if (requestCode == 11) discoverable() else connection.start()
+        } else toast("权限未授权，可以再次点击启用或到系统设置授权")
+    }
+    private fun showController() {
+        val token = connection.engine.openSession(KeyCatalog.fiveKeys) ?: return
+        stopPairing()
+        controlling = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        val body = column().apply { setPadding(dp(16), dp(8), dp(16), dp(16)); fitsSystemWindows = true }
+        val toolbar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        toolbar.addView(text("五键控制器", 18f, accent), LinearLayout.LayoutParams(0, -2, 1f))
+        toolbar.addView(button("释放全部") { connection.engine.releaseAll(); pad?.clearVisuals() })
+        toolbar.addView(button("退出") { showHome() })
+        body.addView(toolbar)
+        pad = PadView(token, layoutForCurrentOrientation())
+        body.addView(pad, LinearLayout.LayoutParams(-1, 0, 1f))
+        body.addView(text("按住保持 · 支持多指 · 滑出仍保持原键", 12f, muted))
+        setContentView(body)
+    }
+    private fun orientation() = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) "landscape" else "portrait"
+    private fun layoutForCurrentOrientation() = layouts[orientation()] ?: PadLayout.default(orientation())
+    private fun showEditor() {
+        connection.engine.closeSession()
+        editing = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val state = LayoutEditorState(layoutForCurrentOrientation())
+        editState = state
+        var selected = "up"
+        var snap = false
+        val body = column().apply { setPadding(dp(12),dp(8),dp(12),dp(12)) }
+        val heading = LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
+        heading.addView(text("布局编辑 · ${if (state.layout.orientation == "landscape") "横屏" else "竖屏"}",20f,accent), LinearLayout.LayoutParams(0,-2,1f))
+        heading.addView(button("取消") { showHome() })
+        heading.addView(button("保存") {
+            val error = state.layout.validate()
+            if (error != null) { toast(error); return@button }
+            val replacement = layouts.toMutableMap().apply { put(state.layout.orientation,state.layout) }
+            try { layoutRepository.save(replacement); layouts=replacement; showHome(); toast("布局已保存") }
+            catch (e: Exception) { toast("保存失败：${e.message}") }
+        })
+        body.addView(heading)
+        val notice = text("拖动按键改变位置。编辑期间不发送蓝牙按键。",14f,muted)
+        body.addView(notice)
+        val canvas = EditPadView(state) { id -> selected=id }
+        body.addView(canvas, LinearLayout.LayoutParams(-1,0,1f))
+        val tools = LinearLayout(this)
+        tools.addView(button("撤销") { state.undo(); canvas.render() }, LinearLayout.LayoutParams(0,-2,1f))
+        tools.addView(button("重置") { state.reset(); canvas.render() }, LinearLayout.LayoutParams(0,-2,1f))
+        val snapButton = button("网格：关") {}
+        snapButton.setOnClickListener { snap=!snap; canvas.snap=snap; snapButton.text=if (snap) "网格：开" else "网格：关" }
+        tools.addView(snapButton, LinearLayout.LayoutParams(0,-2,1f))
+        body.addView(tools)
+        val arrows = LinearLayout(this)
+        listOf("←" to (-.01f to 0f),"↑" to (0f to -.01f),"↓" to (0f to .01f),"→" to (.01f to 0f)).forEach { (label,delta) ->
+            arrows.addView(button(label) { state.nudge(selected,delta.first,delta.second); canvas.render() },LinearLayout.LayoutParams(0,-2,1f))
+        }
+        body.addView(arrows)
+        body.addView(text("点选按键后可用箭头微调。红色表示重叠，需移开才能保存。横竖屏布局分别保存。",12f,muted))
+        setContentView(body)
+    }
+    private inner class EditPadView(private val state: LayoutEditorState, private val selected: (String)->Unit) : FrameLayout(this@MainActivity) {
+        var snap = false
+        private val keys = linkedMapOf<String,Button>()
+        private var selectedId = "up"
+        private var activeId: String? = null
+        private var activePointer = -1
+        private var offsetX = 0f
+        private var offsetY = 0f
+        init {
+            setBackgroundColor(Color.rgb(25,34,43))
+            state.layout.buttons.forEach { item ->
+                val key=button(item.label) {}.apply {
+                    textSize=if (item.id=="space") 20f else 28f
+                    contentDescription="移动 ${item.label}"
+                    setOnClickListener { selectedId=item.id; selected(item.id); render() }
+                    @SuppressLint("ClickableViewAccessibility")
+                    setOnTouchListener { view,event ->
+                        when(event.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> {
+                                if (activePointer != -1) return@setOnTouchListener true
+                                if (!state.beginDrag(item.id)) return@setOnTouchListener true
+                                activeId=item.id; activePointer=event.getPointerId(0)
+                                offsetX=event.x
+                                offsetY=event.y
+                                selectedId=item.id; selected(item.id); view.parent.requestDisallowInterceptTouchEvent(true)
+                                render(); true
+                            }
+                            MotionEvent.ACTION_MOVE -> {
+                                val idx=event.findPointerIndex(activePointer)
+                                if (activeId==item.id && idx>=0) {
+                                    val frame=LayoutGeometry.fit(width,height,state.layout.orientation)
+                                    if (frame.width>0 && frame.height>0) {
+                                        val raw=IntArray(2); view.getLocationOnScreen(raw)
+                                        val base=IntArray(2); getLocationOnScreen(base)
+                                        val x=(raw[0]-base[0]+event.getX(idx)-frame.left-offsetX)/frame.width
+                                        val y=(raw[1]-base[1]+event.getY(idx)-frame.top-offsetY)/frame.height
+                                        state.moveTo(x,y,snap); render()
+                                    }
+                                }; true
+                            }
+                            MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_CANCEL -> {
+                                if (activeId==item.id && (event.actionMasked==MotionEvent.ACTION_CANCEL || event.getPointerId(event.actionIndex)==activePointer)) {
+                                    state.finishDrag(event.actionMasked!=MotionEvent.ACTION_CANCEL)
+                                    activeId=null; activePointer=-1; render()
+                                }; true
+                            }
+                            else -> true
+                        }
+                    }
+                }
+                keys[item.id]=key; addView(key)
+            }
+        }
+        fun render() {
+            val overlaps=state.layout.overlappingIds()
+            state.layout.buttons.forEach { b ->
+                val view=keys[b.id] ?: return@forEach
+                view.backgroundTintList=ColorStateList.valueOf(if (b.id in overlaps) Color.rgb(150,59,62) else if (selectedId==b.id) accent else surface)
+                view.setTextColor(if (selectedId==b.id && b.id !in overlaps) backgroundColor else foregroundColor)
+            }
+            requestLayout()
+        }
+        override fun onMeasure(widthMeasureSpec: Int,heightMeasureSpec: Int) {
+            val w=MeasureSpec.getSize(widthMeasureSpec); val h=MeasureSpec.getSize(heightMeasureSpec)
+            setMeasuredDimension(w,h)
+            val frame=LayoutGeometry.fit(w,h,state.layout.orientation)
+            state.layout.buttons.forEach { b -> keys[b.id]?.measure(
+                MeasureSpec.makeMeasureSpec((b.width*frame.width).toInt(),MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec((b.height*frame.height).toInt(),MeasureSpec.EXACTLY)) }
+        }
+        override fun onLayout(changed:Boolean,left:Int,top:Int,right:Int,bottom:Int) {
+            val f=LayoutGeometry.fit(width,height,state.layout.orientation)
+            state.layout.buttons.forEach { b -> keys[b.id]?.let { view ->
+                val x=(f.left+b.x*f.width).toInt(); val y=(f.top+b.y*f.height).toInt()
+                view.layout(x,y,x+view.measuredWidth,y+view.measuredHeight)
+            } }
+        }
+    }
+    private inner class PadView(private val token: Long, private val layout: PadLayout) : android.widget.FrameLayout(this@MainActivity) {
+        private val keys = linkedMapOf<String, Button>()
+        private val touches = mutableMapOf<Int, String>()
+        init {
+            isMotionEventSplittingEnabled = true
+            layout.buttons.forEach { item ->
+                val id=item.id; val label=item.label
+                val key = button(label) {}.apply {
+                    textSize = if (id == "space") 24f else 32f
+                    contentDescription = mapOf("up" to "方向上", "left" to "方向左", "down" to "方向下", "right" to "方向右", "space" to "空格")[id]
+                    setPadding(0, 0, 0, 0)
+                    // Accessibility activation is a short, bounded tap, never a latched key.
+                    setOnClickListener {
+                        val pointer = 10000 + KeyCatalog.fiveKeys.keys.indexOf(id)
+                        connection.engine.down(token, pointer, id)
+                        postDelayed({ connection.engine.up(token, pointer); paintKeys() }, 80)
+                        paintKeys()
+                    }
+                    @SuppressLint("ClickableViewAccessibility")
+                    setOnTouchListener { _, event ->
+                        val pointer = event.getPointerId(event.actionIndex)
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                                val result = connection.engine.down(token, pointer, id)
+                                if (result == KeyboardEngine.Result.ACCEPTED) touches[pointer] = id
+                                else if (result == KeyboardEngine.Result.ROLLOVER_LIMIT) toast("已达到 6 个普通键上限")
+                            }
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                                connection.engine.up(token, pointer); touches.remove(pointer)
+                            }
+                            MotionEvent.ACTION_CANCEL -> touches.filterValues { it == id }.keys.toList().forEach {
+                                connection.engine.up(token, it); touches.remove(it)
+                            }
+                        }
+                        paintKeys(); true
+                    }
+                }
+                keys[id] = key; addView(key)
+            }
+        }
+        private fun paintKeys() {
+            keys.forEach { (id, key) ->
+                val pressed = KeyCatalog.fiveKeys[id] in connection.engine.pressedUsages
+                key.isPressed = pressed
+                key.backgroundTintList = ColorStateList.valueOf(if (pressed) accent else surface)
+                key.setTextColor(if (pressed) backgroundColor else foregroundColor)
+                if (Build.VERSION.SDK_INT >= 30) key.stateDescription = if (pressed) "已按下" else "已释放"
+            }
+        }
+        fun clearVisuals() { touches.clear(); paintKeys() }
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            setMeasuredDimension(w, h)
+            val frame=LayoutGeometry.fit(w,h,layout.orientation)
+            keys.values.forEachIndexed { i, view ->
+                val p = layout.buttons[i]
+                view.measure(MeasureSpec.makeMeasureSpec((p.width*frame.width).toInt(), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec((p.height*frame.height).toInt(), MeasureSpec.EXACTLY))
+            }
+        }
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            val frame=LayoutGeometry.fit(width,height,layout.orientation)
+            keys.values.forEachIndexed { i, view ->
+                val p=layout.buttons[i]
+                val x=(frame.left+p.x*frame.width).toInt(); val y=(frame.top+p.y*frame.height).toInt()
+                view.layout(x,y,x+view.measuredWidth,y+view.measuredHeight)
+            }
+        }
+    }
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        connection.onResume()
+    }
+    override fun onPause() {
+        resumed = false
+        connection.onPause()
+        if (controlling) showHome()
+        super.onPause()
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus && ::connection.isInitialized) {
+            connection.engine.closeSession()
+            if (controlling) showHome()
+        }
+    }
+    @Deprecated("M0 uses platform Activity back navigation")
+    override fun onBackPressed() { if (controlling || editing) showHome() else super.onBackPressed() }
+    override fun onDestroy() { stopPairing(); connection.close(); super.onDestroy() }
+}
