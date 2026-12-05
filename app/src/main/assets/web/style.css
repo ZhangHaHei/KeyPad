@@ -129,3 +129,14 @@ button:active { opacity: 0.8; }
   color: #eef4f7;
   margin-bottom: 8px;
 }
+#name-input {
+  padding: 10px;
+  font-size: 16px;
+  border: none;
+  border-radius: 8px;
+  background: #10171e;
+  color: #eef4f7;
+  margin-bottom: 8px;
+}
+.layout-msg { min-height: 18px; color: #ffb48a; font-size: 13px; margin: 4px 0; }
+.row.wrap { flex-wrap: wrap; }
