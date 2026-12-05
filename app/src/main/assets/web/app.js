@@ -1,5 +1,8 @@
+let pollTimer = null;
+
 async function refreshStatus() {
   const el = document.getElementById('status');
+  if (!el) return;
   try {
     const s = await Bridge.call('getStatus');
     el.textContent = s.state + '\n' + s.detail;
@@ -8,6 +11,59 @@ async function refreshStatus() {
   }
 }
 
-document.getElementById('refresh').addEventListener('click', refreshStatus);
+function startPolling() {
+  if (pollTimer) return;
+  pollTimer = setInterval(refreshStatus, 500);
+}
+
+async function enableBluetooth() {
+  await Bridge.call('enable');
+  refreshStatus();
+}
+
+async function discoverable() {
+  await Bridge.call('discoverable');
+}
+
+async function listDevices() {
+  const box = document.getElementById('devices');
+  try {
+    const r = await Bridge.call('listPairedDevices');
+    box.innerHTML = '';
+    r.devices.forEach(d => {
+      const b = document.createElement('button');
+      b.textContent = d.name;
+      b.dataset.address = d.address;
+      b.addEventListener('click', () => connectDevice(d.address));
+      box.appendChild(b);
+    });
+    if (r.devices.length === 0) box.textContent = '没有已配对设备，请先从 Windows 添加手机';
+  } catch (e) {
+    box.textContent = '错误：' + e.message;
+  }
+}
+
+async function connectDevice(address) {
+  const box = document.getElementById('devices');
+  try {
+    await Bridge.call('connect', { address });
+    box.innerHTML = '';
+    refreshStatus();
+  } catch (e) {
+    box.textContent = '连接失败：' + e.message;
+  }
+}
+
+async function disconnectDevice() {
+  await Bridge.call('disconnect');
+  refreshStatus();
+}
+
+document.getElementById('enable').addEventListener('click', enableBluetooth);
+document.getElementById('discoverable').addEventListener('click', discoverable);
+document.getElementById('list-devices').addEventListener('click', listDevices);
+document.getElementById('disconnect').addEventListener('click', disconnectDevice);
 document.getElementById('enter-controller').addEventListener('click', () => Controller.enter());
+
+startPolling();
 refreshStatus();
