@@ -177,4 +177,4 @@ M0 输入引擎、蓝牙注册/连接、原生五键控制器，以及布局编�
 2. M2：编辑器补充（按键库添加/删除/改键值 E09–E12）、布局管理（复制/重命名/删除 L03–L05）。
 3. M3：全屏体验、样式定制、Android 15+ 边到边适配、兼容性与两小时稳定性测试。
 
-产品范围、架构和验收要求以 [KeyPad-MVP.md](./KeyPad-MVP.md) 为准；逐项进度见 [docs/PROGRESS.md](docs/PROGRESS.md) 与 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。
+产品范围、架构和验收要求以 [KeyPad-MVP.md](KeyPad-MVP.md) 为准；逐项进度见 [PROGRESS.md](PROGRESS.md) 与 [ACCEPTANCE.md](ACCEPTANCE.md)。

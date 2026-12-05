@@ -8,7 +8,7 @@ KeyPad 把 Android 手机变成一块**离线蓝牙 HID 键盘**，向 Windows �
 
 项目目前处于 **M0（原生 UI）** 阶段：单 `Activity` 应用，界面用平台 `View` 搭建（还没有 WebView 和 JS 桥）。包含配对/状态主页、五键控制器（方向键 + Space），以及可拖动/缩放按键、按方向保存布局的布局编辑器。当前版本 `1.0.0`（`versionCode 9`）。
 
-界面文案和文档是**中文**；代码和注释是英文。`KeyPad-MVP.md` 设计文档描述的 WebView + JS 桥接架构是 M1+ 的目标——当前代码**尚未**达到那一步。
+界面文案和文档是**中文**；代码和注释是英文。`docs/KeyPad-MVP.md` 设计文档描述的 WebView + JS 桥接架构是 M1+ 的目标——当前代码**尚未**达到那一步。
 
 ## 构建与测试
 
@@ -73,12 +73,12 @@ adb logcat -s KeyPadHid AndroidRuntime
 ## 文档索引
 
 - `README.md` —— 最新用法、结构和版本说明。
-- `KeyPad-MVP.md` —— 完整产品需求与技术设计（v1.1）；其中架构/路线图章节描述的是 M1+ 目标，而非当前代码。
+- `docs/KeyPad-MVP.md` —— 完整产品需求与技术设计（v1.1）；其中架构/路线图章节描述的是 M1+ 目标，而非当前代码。
 - `docs/FEATURES.md` —— 带逐项验收条件的功能清单：E01–E13（编辑器）、L01–L06（布局）、B01–B04（蓝牙）、C01–C07（控制）、P01–P05（体验）。
 - `docs/DECISIONS.md` —— 实现决策与依据（工具链、HID、权限、配对服务）。
 - `docs/PROGRESS.md` —— 每次交付的进度与证据；每次交付更新。
 - `docs/ACCEPTANCE.md` —— 真机验收表（小米 15 / Android 17 / Windows 11）。
-- `Development-Environment.md` —— 本机工具链清单（JDK/SDK 路径、版本与磁盘占用）。
+- `docs/Development-Environment.md` —— 本机工具链清单（JDK/SDK 路径、版本与磁盘占用）。
 
 ## 约定
 
