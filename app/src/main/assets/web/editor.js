@@ -3,6 +3,7 @@ const Editor = {
   snap: false,
   selectedId: null,
   drag: null,
+  COLORS: ['#223a49', '#4a6b52', '#6b4a4a', '#4a5570', '#6b604a', '#544a70', '#3a3a3a', '#704a63'],
 
   async enter() {
     try {
@@ -38,6 +39,12 @@ const Editor = {
       el.dataset.id = b.id;
       el.dataset.x = b.x; el.dataset.y = b.y;
       el.dataset.width = b.width; el.dataset.height = b.height;
+      el.dataset.color = b.color;
+      el.dataset.corner = b.corner;
+      el.dataset.opacity = b.opacity;
+      el.style.background = b.color;
+      el.style.borderRadius = (b.corner * 50) + '%';
+      el.style.opacity = b.opacity;
       const label = document.createElement('span');
       label.className = 'edit-key-label';
       label.textContent = b.label;
@@ -165,6 +172,45 @@ const Editor = {
     });
   },
 
+  openStyle() {
+    if (!this.selectedId) { this.setMsg('请先点选一个按键'); return; }
+    const key = this.currentKey();
+    if (!key) return;
+    const swatches = document.getElementById('color-swatches');
+    swatches.innerHTML = '';
+    this.COLORS.forEach(c => {
+      const s = document.createElement('button');
+      s.className = 'swatch';
+      s.style.background = c;
+      s.addEventListener('click', () => this.setStyle(key.id, c, key.corner, key.opacity));
+      swatches.appendChild(s);
+    });
+    document.querySelectorAll('#shape-buttons button').forEach(b => {
+      b.classList.toggle('active', parseFloat(b.dataset.corner) === key.corner);
+    });
+    document.querySelectorAll('#opacity-buttons button').forEach(b => {
+      b.classList.toggle('active', parseFloat(b.dataset.opacity) === key.opacity);
+    });
+    document.getElementById('style-modal').hidden = false;
+  },
+
+  currentKey() {
+    const el = document.querySelector(`.edit-key[data-id="${this.selectedId}"]`);
+    if (!el) return null;
+    return {
+      id: el.dataset.id,
+      color: el.dataset.color,
+      corner: parseFloat(el.dataset.corner),
+      opacity: parseFloat(el.dataset.opacity),
+    };
+  },
+
+  setStyle(id, color, corner, opacity) {
+    Bridge.call('editorSetStyle', { id, color, corner, opacity })
+      .then(r => this.render(r.buttons))
+      .catch(e => this.setMsg(e.message));
+  },
+
   promptText(initial, callback) {
     const modal = document.getElementById('label-modal');
     const input = document.getElementById('label-input');
@@ -184,4 +230,18 @@ document.getElementById('editor-add').addEventListener('click', () => Editor.add
 document.getElementById('editor-delete').addEventListener('click', () => Editor.removeKey());
 document.getElementById('editor-setkey').addEventListener('click', () => Editor.setKey());
 document.getElementById('editor-setlabel').addEventListener('click', () => Editor.setLabel());
+document.getElementById('editor-style').addEventListener('click', () => Editor.openStyle());
+document.getElementById('style-close').addEventListener('click', () => { document.getElementById('style-modal').hidden = true; });
+document.querySelectorAll('#shape-buttons button').forEach(b => {
+  b.addEventListener('click', () => {
+    const key = Editor.currentKey();
+    if (key) Editor.setStyle(key.id, key.color, parseFloat(b.dataset.corner), key.opacity);
+  });
+});
+document.querySelectorAll('#opacity-buttons button').forEach(b => {
+  b.addEventListener('click', () => {
+    const key = Editor.currentKey();
+    if (key) Editor.setStyle(key.id, key.color, key.corner, parseFloat(b.dataset.opacity));
+  });
+});
 document.getElementById('key-picker-cancel').addEventListener('click', () => { document.getElementById('key-picker').hidden = true; });
