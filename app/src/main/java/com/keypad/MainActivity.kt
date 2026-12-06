@@ -20,6 +20,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
@@ -48,7 +50,14 @@ class MainActivity : Activity() {
     private var drafts: Map<String, LayoutEditorState> = emptyMap()
     private val prefs by lazy { getSharedPreferences("keypad", MODE_PRIVATE) }
     private val vibrator by lazy { getSystemService(Vibrator::class.java) }
-    private var vibrateEnabled = false
+    private var keyVibrate = false
+    private var gestureVibrate = false
+    private var controlling = false
+    private var inputSuspended = false
+    private var backRequest = 0
+    private var pendingBackRequest: Int? = null
+    private val backHandler = Handler(Looper.getMainLooper())
+    private var backCallback: OnBackInvokedCallback? = null
     private var autoReconnectPending = false
     private var resumed = false
 
@@ -59,13 +68,22 @@ class MainActivity : Activity() {
         connection = ConnectionManager(this) { updateStatus() }
         layoutRepository = LayoutRepository(this)
         layouts = layoutRepository.load()
-        vibrateEnabled = prefs.getBoolean("vibrate", false)
+        keyVibrate = prefs.getBoolean("keyVibrate", prefs.getBoolean("vibrate", false))
+        gestureVibrate = prefs.getBoolean("gestureVibrate", false)
+        if (!prefs.contains("keyVibrate")) prefs.edit().putBoolean("keyVibrate", keyVibrate).apply()
         showWeb()
+        if (Build.VERSION.SDK_INT >= 33) {
+            val callback = OnBackInvokedCallback { handleSystemBack() }
+            backCallback = callback
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun showWeb() {
         editing = false
+        controlling = false
+        inputSuspended = false
         drafts = emptyMap()
         connection.engine.closeSession()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -129,7 +147,27 @@ class MainActivity : Activity() {
                 "getStatus" -> {
                     val layout = layouts.current.getValue(orientation())
                     replyOk(replyProxy, id, JSONObject().put("state", connection.state.name).put("detail", connection.detail)
-                        .put("vibrate", vibrateEnabled).put("keyCount", layout.buttons.size).put("layoutName", layouts.selected))
+                        .put("vibrate", keyVibrate).put("keyCount", layout.buttons.size).put("layoutName", layouts.selected))
+                }
+                "getSettings" -> replyOk(replyProxy, id, settingsJson())
+                "setSettings" -> {
+                    val args = requireNotNull(payload)
+                    for (name in listOf("keyVibrate", "gestureVibrate")) {
+                        if (args.has(name)) require(args.get(name) is Boolean) { "$name 必须为开关值" }
+                    }
+                    val nextKeyVibrate = args.optBoolean("keyVibrate", keyVibrate)
+                    val nextGestureVibrate = args.optBoolean("gestureVibrate", gestureVibrate)
+                    if (persistSettings(nextKeyVibrate, nextGestureVibrate)) replyOk(replyProxy, id, settingsJson())
+                    else replyError(replyProxy, id, "震动设置保存失败，请重试")
+                }
+                "backResult" -> {
+                    val request = payload?.optInt("requestId", -1)
+                    if (request == pendingBackRequest) {
+                        pendingBackRequest = null
+                        if (payload?.optBoolean("handled", true) == false) moveTaskToBack(true)
+                        else resumeInput()
+                    }
+                    replyOk(replyProxy, id, JSONObject())
                 }
                 "enable" -> { enable(); replyOk(replyProxy, id, JSONObject()) }
                 "discoverable" -> { discoverable(); replyOk(replyProxy, id, JSONObject()) }
@@ -149,9 +187,8 @@ class MainActivity : Activity() {
                 "disconnect" -> { connection.disconnect(); replyOk(replyProxy, id, JSONObject()) }
                 "setVibrate" -> {
                     val enabled = payload?.optBoolean("enabled", false) ?: false
-                    vibrateEnabled = enabled
-                    prefs.edit().putBoolean("vibrate", enabled).apply()
-                    replyOk(replyProxy, id, JSONObject())
+                    if (persistSettings(enabled, gestureVibrate)) replyOk(replyProxy, id, JSONObject())
+                    else replyError(replyProxy, id, "震动设置保存失败，请重试")
                 }
                 "openController" -> {
                     val direction = orientation()
@@ -164,6 +201,8 @@ class MainActivity : Activity() {
                         if (token == null) {
                             replyError(replyProxy, id, "未连接，无法开始控制")
                         } else {
+                            controlling = true
+                            inputSuspended = false
                             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                             applyImmersive(true)
                             replyOk(replyProxy, id, JSONObject().put("sessionId", token).put("orientation", direction).put("buttons", buttonsJson(layout)))
@@ -175,7 +214,7 @@ class MainActivity : Activity() {
                     val pointerId = payload?.optInt("pointerId", -1) ?: -1
                     val buttonId = payload?.optString("buttonId", "") ?: ""
                     val result = connection.engine.down(sessionId, pointerId, buttonId)
-                    if (result == KeyboardEngine.Result.ACCEPTED && vibrateEnabled) vibrate()
+                    if (result == KeyboardEngine.Result.ACCEPTED && keyVibrate) vibrate()
                     replyOk(replyProxy, id, JSONObject().put("result", result.name))
                 }
                 "pointerUp" -> {
@@ -186,6 +225,8 @@ class MainActivity : Activity() {
                 }
                 "releaseAll" -> { connection.engine.releaseAll(); replyOk(replyProxy, id, JSONObject()) }
                 "closeController" -> {
+                    controlling = false
+                    inputSuspended = false
                     connection.engine.closeSession()
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     applyImmersive(false)
@@ -193,14 +234,17 @@ class MainActivity : Activity() {
                 }
                 "editorLoad" -> {
                     if (!editing) {
+                        controlling = false
+                        inputSuspended = false
                         connection.engine.closeSession()
                         editing = true
                         drafts = layouts.current.mapValues { LayoutEditorState(it.value) }
                     }
                     val state = drafts.getValue(orientation())
                     replyOk(replyProxy, id, JSONObject().put("orientation", orientation())
-                        .put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                        .put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo).put("dirty", editorDirty()))
                 }
+                "editorDirty" -> replyOk(replyProxy, id, JSONObject().put("dirty", editorDirty()))
                 "editorBeginDrag" -> {
                     val keyId = payload?.optString("id", "") ?: ""
                     val ok = drafts.getValue(payload!!.getString("orientation")).beginDrag(keyId)
@@ -527,6 +571,63 @@ class MainActivity : Activity() {
         vibrator?.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
+    private fun settingsJson() = JSONObject().put("keyVibrate", keyVibrate).put("gestureVibrate", gestureVibrate)
+    private fun persistSettings(nextKeyVibrate: Boolean, nextGestureVibrate: Boolean): Boolean {
+        val saved = prefs.edit().putBoolean("keyVibrate", nextKeyVibrate)
+            .putBoolean("gestureVibrate", nextGestureVibrate).putBoolean("vibrate", nextKeyVibrate).commit()
+        if (saved) {
+            keyVibrate = nextKeyVibrate
+            gestureVibrate = nextGestureVibrate
+        }
+        return saved
+    }
+    private fun editorDirty() = drafts.any { (direction, state) -> state.layout != layouts.current[direction] }
+
+    @Deprecated("Legacy back entry point for Android 12 and earlier")
+    override fun onBackPressed() = handleSystemBack()
+
+    private fun handleSystemBack() {
+        if (pendingBackRequest != null) return
+        suspendInput()
+        val request = ++backRequest
+        pendingBackRequest = request
+        val script = """
+            (async function() {
+                try {
+                    if (!window.KeyPadNavigation) {
+                        await Bridge.call('backResult', {requestId: $request, handled: true});
+                        return;
+                    }
+                    const handled = await window.KeyPadNavigation.handleBack();
+                    await Bridge.call('backResult', {requestId: $request, handled: handled !== false});
+                } catch (error) {
+                    await Bridge.call('backResult', {requestId: $request, handled: true});
+                }
+            })();
+        """.trimIndent()
+        webView?.evaluateJavascript(script, null)
+        // A failed or reloaded page must not leave subsequent Back presses disabled.
+        backHandler.postDelayed({
+            if (pendingBackRequest == request) {
+                pendingBackRequest = null
+                resumeInput()
+            }
+        }, 2_000)
+    }
+
+    private fun suspendInput() {
+        if (!controlling || inputSuspended) return
+        inputSuspended = true
+        connection.engine.closeSession()
+        webView?.evaluateJavascript("window.KeyPadNavigation?.onInputSuspended?.();", null)
+    }
+
+    private fun resumeInput() {
+        if (!controlling || !inputSuspended || !resumed || !hasWindowFocus()) return
+        inputSuspended = false
+        webView?.evaluateJavascript("window.KeyPadNavigation?.onInputResumed?.();", null)
+    }
+
     override fun onResume() {
         super.onResume()
         webView?.onResume()
@@ -534,16 +635,26 @@ class MainActivity : Activity() {
         connection.onResume()
         autoReconnectPending = prefs.getString("lastDevice", null) != null
         maybeAutoReconnect()
+        resumeInput()
     }
 
     override fun onPause() {
+        suspendInput()
         webView?.onPause()
         resumed = false
         connection.onPause()
         super.onPause()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!::connection.isInitialized) return
+        if (hasFocus) resumeInput() else suspendInput()
+    }
+
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33) backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+        backHandler.removeCallbacksAndMessages(null)
         stopPairing()
         webView?.destroy()
         connection.close()

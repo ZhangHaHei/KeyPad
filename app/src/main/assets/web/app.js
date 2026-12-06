@@ -2,6 +2,86 @@ let pollTimer = null;
 let connectionState = '';
 let currentKeyCount = 0;
 let connectionOpener = null;
+let explicitConnectionPending = false;
+let statusRequest = 0;
+const Modal = {
+  stack: [],
+  open(id) {
+    const el = document.getElementById(id);
+    this.stack = this.stack.filter(entry => entry.id !== id);
+    this.stack.push({ id, opener: document.activeElement });
+    el.style.zIndex = String(10 + this.stack.length);
+    el.hidden = false;
+  },
+  close(id) {
+    const index = this.stack.findIndex(entry => entry.id === id);
+    const entry = this.stack[index];
+    const top = index === this.stack.length - 1;
+    if (index >= 0) this.stack.splice(index, 1);
+    document.getElementById(id).hidden = true;
+    if (top && entry?.opener?.isConnected) entry.opener.focus();
+  },
+  top() { return this.stack.at(-1)?.id; },
+};
+
+const Settings = {
+  async open() {
+    Modal.open('settings-sheet');
+    document.getElementById('settings-msg').textContent = '';
+    this.setDisabled(true);
+    try { this.render(await Bridge.call('getSettings')); }
+    catch (e) { document.getElementById('settings-msg').textContent = '读取失败：' + e.message; }
+    finally { this.setDisabled(false); }
+  },
+  setDisabled(disabled) {
+    for (const id of ['key-vibrate', 'gesture-vibrate']) document.getElementById(id).disabled = disabled;
+  },
+  render(settings) {
+    document.getElementById('key-vibrate').checked = settings.keyVibrate;
+    document.getElementById('gesture-vibrate').checked = settings.gestureVibrate;
+  },
+  async change(key, input) {
+    this.setDisabled(true);
+    document.getElementById('settings-msg').textContent = '';
+    try { this.render(await Bridge.call('setSettings', { [key]: input.checked })); }
+    catch (e) {
+      input.checked = !input.checked;
+      document.getElementById('settings-msg').textContent = '保存失败：' + e.message;
+    } finally { this.setDisabled(false); }
+  },
+};
+
+window.KeyPadNavigation = {
+  busy: false,
+  async handleBack() {
+    if (this.busy) return true;
+    this.busy = true;
+    try {
+      const top = Modal.top();
+      if (top) {
+        if (top === 'connection-sheet') closeConnection();
+        else Modal.close(top);
+        return true;
+      }
+      if (!document.getElementById('controller').hidden) {
+        await Controller.exit();
+        return true;
+      }
+      if (!document.getElementById('editor').hidden) {
+        if (Editor.drag) await Editor.finish(false);
+        const state = await Bridge.call('editorDirty');
+        if (state.dirty) Modal.open('editor-leave');
+        else await Editor.exit(false);
+        return true;
+      }
+      return false;
+    } finally { this.busy = false; }
+  },
+  onInputSuspended() { Controller.suspend(); },
+  onInputResumed() {
+    if (!document.getElementById('controller').hidden) Controller.enter();
+  },
+};
 const stateLabels = {
   DISABLED: '尚未连接', PERMISSION_REQUIRED: '需要授权', UNSUPPORTED: '设备不支持',
   REGISTERING: '正在启用', READY: '等待连接', CONNECTING: '正在连接',
@@ -10,12 +90,13 @@ const stateLabels = {
 
 function openConnection() {
   connectionOpener = document.activeElement;
-  document.getElementById('connection-sheet').hidden = false;
+  Modal.open('connection-sheet');
   document.getElementById('connection-close').focus();
 }
 
 function closeConnection() {
-  document.getElementById('connection-sheet').hidden = true;
+  explicitConnectionPending = false;
+  Modal.close('connection-sheet');
   connectionOpener?.focus();
 }
 
@@ -32,7 +113,10 @@ async function refreshStatus() {
   const el = document.getElementById('status');
   if (!el) return;
   try {
+    const request = ++statusRequest;
     const s = await Bridge.call('getStatus');
+    if (request !== statusRequest) return;
+    const previousState = connectionState;
     connectionState = s.state;
     currentKeyCount = s.keyCount;
     const connected = s.state === 'CONNECTED';
@@ -40,7 +124,7 @@ async function refreshStatus() {
     el.textContent = s.detail;
     document.getElementById('connection-label').textContent = label;
     document.getElementById('connection-chip').classList.toggle('connected', connected);
-    for (const id of ['current-layout', 'editor-name', 'controller-name'])
+    for (const id of ['current-layout', 'editor-name'])
       document.getElementById(id).textContent = s.layoutName;
     document.getElementById('key-count').textContent = s.keyCount + ' 个按键';
     document.getElementById('start-label').textContent = connected ? (s.keyCount ? '进入控制器' : '添加第一个按键') : '连接电脑';
@@ -48,6 +132,12 @@ async function refreshStatus() {
     document.getElementById('enable').hidden = ['READY','CONNECTING','CONNECTED','DISCONNECTING'].includes(s.state);
     const enter = document.getElementById('enter-controller');
     if (enter) enter.disabled = ['REGISTERING','CONNECTING','DISCONNECTING'].includes(s.state);
+    if (explicitConnectionPending && connected) {
+      explicitConnectionPending = false;
+      if (!document.getElementById('connection-sheet').hidden &&
+          !document.getElementById('home').hidden && Modal.top() === 'connection-sheet') closeConnection();
+    } else if (['ERROR','DISABLED','PERMISSION_REQUIRED','UNSUPPORTED'].includes(s.state) ||
+      (s.state === 'READY' && previousState === 'CONNECTING')) explicitConnectionPending = false;
   } catch (e) {
     el.textContent = '错误：' + e.message;
   }
@@ -101,12 +191,14 @@ async function toggleDevices() {
 async function connectDevice(address) {
   const box = document.getElementById('devices');
   try {
+    explicitConnectionPending = true;
     await Bridge.call('connect', { address });
     box.innerHTML = '';
     box.hidden = true;
     document.getElementById('list-devices').textContent = '选择已配对设备 ▸';
     refreshStatus();
   } catch (e) {
+    explicitConnectionPending = false;
     box.textContent = '连接失败：' + e.message;
   }
 }
@@ -122,6 +214,17 @@ document.getElementById('list-devices').addEventListener('click', toggleDevices)
 document.getElementById('disconnect').addEventListener('click', disconnectDevice);
 document.getElementById('connection-chip').addEventListener('click', openConnection);
 document.getElementById('connection-close').addEventListener('click', closeConnection);
+document.getElementById('open-settings').addEventListener('click', () => Settings.open());
+document.getElementById('settings-close').addEventListener('click', () => Modal.close('settings-sheet'));
+document.getElementById('key-vibrate').addEventListener('change', e => Settings.change('keyVibrate', e.target));
+document.getElementById('gesture-vibrate').addEventListener('change', e => Settings.change('gestureVibrate', e.target));
+document.getElementById('editor-leave-stay').addEventListener('click', () => Modal.close('editor-leave'));
+document.getElementById('editor-leave-save').addEventListener('click', () => {
+  Modal.close('editor-leave'); Editor.exit(true);
+});
+document.getElementById('editor-leave-discard').addEventListener('click', () => {
+  Modal.close('editor-leave'); Editor.exit(false);
+});
 document.getElementById('enter-controller').addEventListener('click', () => {
   if (connectionState !== 'CONNECTED') {
     openConnection();
