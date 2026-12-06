@@ -1,13 +1,53 @@
 let pollTimer = null;
+let connectionState = '';
+let currentKeyCount = 0;
+let connectionOpener = null;
+const stateLabels = {
+  DISABLED: '尚未连接', PERMISSION_REQUIRED: '需要授权', UNSUPPORTED: '设备不支持',
+  REGISTERING: '正在启用', READY: '等待连接', CONNECTING: '正在连接',
+  CONNECTED: '已连接', DISCONNECTING: '正在断开', ERROR: '连接异常',
+};
+
+function openConnection() {
+  connectionOpener = document.activeElement;
+  document.getElementById('connection-sheet').hidden = false;
+  document.getElementById('connection-close').focus();
+}
+
+function closeConnection() {
+  document.getElementById('connection-sheet').hidden = true;
+  connectionOpener?.focus();
+}
+
+function keyInk(color) {
+  const channels = [1, 3, 5].map(i => {
+    const v = parseInt(color.slice(i, i + 2), 16) / 255;
+    return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+  });
+  const lum = channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
+  return lum > .18 ? '#191612' : '#fffcf4';
+}
 
 async function refreshStatus() {
   const el = document.getElementById('status');
   if (!el) return;
   try {
     const s = await Bridge.call('getStatus');
-    el.textContent = s.state + '\n' + s.detail;
+    connectionState = s.state;
+    currentKeyCount = s.keyCount;
+    const connected = s.state === 'CONNECTED';
+    const label = stateLabels[s.state] || s.state;
+    el.textContent = s.detail;
+    document.getElementById('connection-label').textContent = label;
+    document.getElementById('connection-chip').classList.toggle('connected', connected);
+    for (const id of ['current-layout', 'editor-name', 'controller-name'])
+      document.getElementById(id).textContent = s.layoutName;
+    document.getElementById('key-count').textContent = s.keyCount + ' 个按键';
+    document.getElementById('start-label').textContent = connected ? (s.keyCount ? '进入控制器' : '添加第一个按键') : '连接电脑';
+    document.getElementById('disconnect').hidden = !connected;
+    document.getElementById('enable').hidden = ['READY','CONNECTING','CONNECTED','DISCONNECTING'].includes(s.state);
     const enter = document.getElementById('enter-controller');
-    if (enter) enter.disabled = s.keyCount === 0;
+    if (enter) enter.disabled = ['REGISTERING','CONNECTING','DISCONNECTING'].includes(s.state);
   } catch (e) {
     el.textContent = '错误：' + e.message;
   }
@@ -80,7 +120,15 @@ document.getElementById('enable').addEventListener('click', enableBluetooth);
 document.getElementById('discoverable').addEventListener('click', discoverable);
 document.getElementById('list-devices').addEventListener('click', toggleDevices);
 document.getElementById('disconnect').addEventListener('click', disconnectDevice);
-document.getElementById('enter-controller').addEventListener('click', () => Controller.enter());
+document.getElementById('connection-chip').addEventListener('click', openConnection);
+document.getElementById('connection-close').addEventListener('click', closeConnection);
+document.getElementById('enter-controller').addEventListener('click', () => {
+  if (connectionState !== 'CONNECTED') {
+    openConnection();
+    if (connectionState === 'READY' && document.getElementById('devices').hidden) toggleDevices();
+  } else if (currentKeyCount === 0) Editor.enter();
+  else Controller.enter();
+});
 document.getElementById('edit-layout').addEventListener('click', () => Editor.enter());
 document.getElementById('manage-layouts').addEventListener('click', () => Layouts.open());
 

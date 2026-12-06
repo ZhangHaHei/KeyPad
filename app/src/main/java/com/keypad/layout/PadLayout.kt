@@ -5,7 +5,7 @@ import kotlin.math.round
 
 data class PadKey(val id: String, val label: String, val key: String,
     val x: Float, val y: Float, val width: Float, val height: Float,
-    val color: String = "#223a49", val corner: Float = 0.2f, val opacity: Float = 1f)
+    val color: String = "#607254", val corner: Float = 0.2f, val opacity: Float = 1f)
 
 data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
     fun validate(): String? {
@@ -41,16 +41,17 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
         fun default(orientation: String): PadLayout {
             require(orientation in listOf("portrait", "landscape"))
             val p = if (orientation == "landscape") listOf(
-                listOf(.19f,.10f,.14f,.32f), listOf(.03f,.46f,.14f,.32f), listOf(.19f,.46f,.14f,.32f),
-                listOf(.35f,.46f,.14f,.32f), listOf(.64f,.30f,.32f,.48f)
+                listOf(.18f,.20f,.14f,.28f), listOf(.03f,.51f,.14f,.28f), listOf(.18f,.51f,.14f,.28f),
+                listOf(.33f,.51f,.14f,.28f), listOf(.59f,.39f,.36f,.40f)
             ) else listOf(
-                listOf(.36f,.05f,.28f,.18f), listOf(.04f,.26f,.28f,.18f), listOf(.36f,.26f,.28f,.18f),
-                listOf(.68f,.26f,.28f,.18f), listOf(.12f,.60f,.76f,.25f)
+                listOf(.36f,.15f,.28f,.18f), listOf(.05f,.36f,.28f,.18f), listOf(.36f,.36f,.28f,.18f),
+                listOf(.67f,.36f,.28f,.18f), listOf(.08f,.64f,.84f,.22f)
             )
             val labels = listOf("↑","←","↓","→","SPACE")
             val names = listOf("ARROW_UP","ARROW_LEFT","ARROW_DOWN","ARROW_RIGHT","SPACE")
             return PadLayout(orientation, KeyCatalog.fiveKeys.keys.mapIndexed { i,id ->
-                PadKey(id,labels[i],names[i],p[i][0],p[i][1],p[i][2],p[i][3])
+                PadKey(id,labels[i],names[i],p[i][0],p[i][1],p[i][2],p[i][3],
+                    color = if (id == "space") "#a6593e" else "#607254")
             })
         }
         fun wasd(orientation: String): PadLayout {
