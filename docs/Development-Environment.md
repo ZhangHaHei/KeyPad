@@ -92,7 +92,7 @@ D:\Coding\KeyPadDev\tools\android-sdk\platform-tools\adb.exe
 
 ## 5. 当前项目状态
 
-单模块 Kotlin Android 工程已初始化，可通过 `build.bat` 构建。当前版本 `1.2.2`（`versionCode 14`）。
+单模块 Kotlin Android 工程已初始化，可通过 `build.bat` 构建。当前版本 `1.2.3`（`versionCode 15`）。
 
 | 项目组成 | 当前状态 |
 |---|---|
