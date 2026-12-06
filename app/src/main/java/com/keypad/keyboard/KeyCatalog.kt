@@ -22,18 +22,18 @@ object KeyCatalog {
     val fiveKeys = linkedMapOf("up" to 0x52, "left" to 0x50, "down" to 0x51, "right" to 0x4F, "space" to 0x2C)
 
     private val labels = mapOf(
-        "ENTER" to "回车", "ESC" to "Esc", "BACKSPACE" to "退格", "TAB" to "Tab", "SPACE" to "空格",
-        "CAPS_LOCK" to "CapsLock", "PRINT_SCREEN" to "PrtSc", "SCROLL_LOCK" to "ScrollLock", "PAUSE" to "Pause",
-        "INSERT" to "Insert", "HOME" to "Home", "PAGE_UP" to "PageUp", "DELETE" to "Delete", "END" to "End", "PAGE_DOWN" to "PageDown",
+        "ENTER" to "Enter", "ESC" to "Esc", "BACKSPACE" to "Backspace", "TAB" to "Tab", "SPACE" to "Space",
+        "CAPS_LOCK" to "Caps Lock", "PRINT_SCREEN" to "PrtSc", "SCROLL_LOCK" to "Scroll Lock", "PAUSE" to "Pause",
+        "INSERT" to "Insert", "HOME" to "Home", "PAGE_UP" to "Page Up", "DELETE" to "Delete", "END" to "End", "PAGE_DOWN" to "Page Down",
         "ARROW_RIGHT" to "→", "ARROW_LEFT" to "←", "ARROW_DOWN" to "↓", "ARROW_UP" to "↑",
         "CTRL" to "Ctrl", "SHIFT" to "Shift", "ALT" to "Alt", "WIN" to "Win",
-        "RIGHT_CTRL" to "右Ctrl", "RIGHT_SHIFT" to "右Shift", "RIGHT_ALT" to "右Alt", "RIGHT_WIN" to "右Win",
+        "RIGHT_CTRL" to "Right Ctrl", "RIGHT_SHIFT" to "Right Shift", "RIGHT_ALT" to "Right Alt", "RIGHT_WIN" to "Right Win",
         "MINUS" to "-", "EQUAL" to "=", "BRACKET_LEFT" to "[", "BRACKET_RIGHT" to "]",
         "BACKSLASH" to "\\", "NON_US_HASH" to "#", "SEMICOLON" to ";", "QUOTE" to "'",
         "GRAVE" to "`", "COMMA" to ",", "PERIOD" to ".", "SLASH" to "/",
         "NON_US_BACKSLASH" to "\\|", "MENU" to "Menu",
-        "NUM_LOCK" to "NumLock", "NUM_DIVIDE" to "Num/", "NUM_MULTIPLY" to "Num*", "NUM_SUBTRACT" to "Num-",
-        "NUM_ADD" to "Num+", "NUM_ENTER" to "Num回车", "NUM_DECIMAL" to "Num.",
+        "NUM_LOCK" to "Num Lock", "NUM_DIVIDE" to "Num/", "NUM_MULTIPLY" to "Num*", "NUM_SUBTRACT" to "Num-",
+        "NUM_ADD" to "Num+", "NUM_ENTER" to "Num Enter", "NUM_DECIMAL" to "Num.",
         "NUM_1" to "Num1", "NUM_2" to "Num2", "NUM_3" to "Num3", "NUM_4" to "Num4", "NUM_5" to "Num5",
         "NUM_6" to "Num6", "NUM_7" to "Num7", "NUM_8" to "Num8", "NUM_9" to "Num9", "NUM_0" to "Num0"
     )

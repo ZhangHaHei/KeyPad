@@ -42,21 +42,17 @@ class LayoutRepository(context: Context) {
             require(collection.selected in collection.profiles)
             val entries = JSONObject()
             collection.profiles.forEach { (name, variants) ->
-                require(variants.keys == setOf("portrait", "landscape")) { "布局方向不完整" }
-                variants.forEach { (direction, layout) ->
-                    require(direction == layout.orientation) { "布局方向不一致" }
-                    require(layout.validate() == null) { layout.validate() ?: "无效布局" }
-                }
+                require(PadLayout.validateVariants(variants) == null) { PadLayout.validateVariants(variants) ?: "无效布局" }
                 entries.put(name, JSONObject(encode(variants)))
             }
-            return JSONObject().put("version", 2).put("selected", collection.selected).put("profiles", entries).toString()
+            return JSONObject().put("version", 3).put("selected", collection.selected).put("profiles", entries).toString()
         }
 
         fun decodeCollection(raw: String): LayoutCollection {
             val root = JSONObject(raw)
             return when (root.getInt("version")) {
                 1 -> LayoutCollection("默认五键", mapOf("默认五键" to decode(raw, validate = true)))
-                2 -> {
+                2, 3 -> {
                     val entries = root.getJSONObject("profiles")
                     val profiles = entries.keys().asSequence().associateWith { name ->
                         decode(entries.getJSONObject(name).toString(), validate = true)
@@ -69,25 +65,31 @@ class LayoutRepository(context: Context) {
             }
         }
 
-        fun encode(layouts: Map<String, PadLayout>): String = JSONObject().put("version",1).apply {
+        fun encode(layouts: Map<String, PadLayout>): String = JSONObject().put("version",3).apply {
             layouts.forEach { (orientation,layout) -> put(orientation, JSONArray().apply {
                 layout.buttons.forEach { b -> put(JSONObject().put("id",b.id).put("label",b.label).put("key",b.key)
                     .put("x",b.x.toDouble()).put("y",b.y.toDouble()).put("width",b.width.toDouble()).put("height",b.height.toDouble())
-                    .put("color",b.color).put("corner",b.corner.toDouble()).put("opacity",b.opacity.toDouble())) }
+                    .put("color",b.color).put("corner",b.corner.toDouble()).put("opacity",b.opacity.toDouble())
+                    .put("kind", b.kind).put("gestures", JSONObject(b.gestures))) }
             }) }
         }.toString()
         fun decode(raw: String, validate: Boolean): Map<String, PadLayout> {
             require(raw.length < 64_000) { "布局文件过大" }
-            val root=JSONObject(raw); require(root.getInt("version")==1) { "不支持的布局版本" }
-            return defaults().keys.associateWith { orientation ->
+            val root=JSONObject(raw); require(root.getInt("version") in setOf(1, 3)) { "不支持的布局版本" }
+            val variants = defaults().keys.associateWith { orientation ->
                 val a=root.getJSONArray(orientation)
                 PadLayout(orientation, (0 until a.length()).map { index ->
                     val b=a.getJSONObject(index)
+                    val mapping = if (b.has("gestures")) b.getJSONObject("gestures") else JSONObject()
+                    val gestures = mapping.keys().asSequence().associateWith { direction -> mapping.getString(direction) }
                     PadKey(b.getString("id"),b.getString("label"),b.getString("key"),b.getDouble("x").toFloat(),
                         b.getDouble("y").toFloat(),b.getDouble("width").toFloat(),b.getDouble("height").toFloat(),
-                        b.optString("color", "#223a49"), b.optDouble("corner", 0.2).toFloat(), b.optDouble("opacity", 1.0).toFloat())
-                }).also { if (validate) require(it.validate()==null) { it.validate() ?: "无效布局" } }
+                        b.optString("color", "#223a49"), b.optDouble("corner", 0.2).toFloat(), b.optDouble("opacity", 1.0).toFloat(),
+                        b.optString("kind", "key"), gestures)
+                })
             }
+            if (validate) require(PadLayout.validateVariants(variants) == null) { PadLayout.validateVariants(variants) ?: "无效布局" }
+            return variants
         }
     }
 }

@@ -41,6 +41,7 @@ import com.keypad.layout.PadLayout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.abs
 
 @SuppressLint("MissingPermission") // 蓝牙权限在 ConnectionManager 入口统一检查，这里仅读取设备名/地址。
 class MainActivity : Activity() {
@@ -50,6 +51,10 @@ class MainActivity : Activity() {
     private lateinit var layouts: LayoutCollection
     private lateinit var layoutRepository: LayoutRepository
     private var drafts: Map<String, LayoutEditorState> = emptyMap()
+    private val editorHistory = ArrayDeque<Map<String, PadLayout>>()
+    private var dragSnapshot: Map<String, PadLayout>? = null
+    private var dragOrientation: String? = null
+    private var controllerLayout: PadLayout? = null
     private val prefs by lazy { getSharedPreferences("keypad", MODE_PRIVATE) }
     private val vibrator by lazy { getSystemService(Vibrator::class.java) }
     private var keyVibrate = false
@@ -144,15 +149,18 @@ class MainActivity : Activity() {
             arr.put(JSONObject().put("id", b.id).put("label", b.label).put("key", b.key)
                 .put("x", b.x.toDouble()).put("y", b.y.toDouble())
                 .put("width", b.width.toDouble()).put("height", b.height.toDouble())
-                .put("color", b.color).put("corner", b.corner.toDouble()).put("opacity", b.opacity.toDouble()))
+                .put("color", b.color).put("corner", b.corner.toDouble()).put("opacity", b.opacity.toDouble())
+                .put("kind", b.kind).put("gestures", JSONObject(b.gestures)))
         }
         return arr
     }
 
     private fun handleBridge(json: String, replyProxy: JavaScriptReplyProxy) {
+        var requestId: String? = null
         try {
             val root = JSONObject(json)
             val id = root.getString("id")
+            requestId = id
             val type = root.getString("type")
             val payload = root.optJSONObject("payload")
             when (type) {
@@ -208,12 +216,23 @@ class MainActivity : Activity() {
                     if (layout.buttons.isEmpty()) {
                         replyError(replyProxy, id, "空布局，请先添加按键")
                     } else {
-                        val mapping = layout.buttons.associate { it.id to KeyCatalog.usages.getValue(it.key) }
+                        val mapping = mutableMapOf<String, Int>()
+                        layout.buttons.forEach { button ->
+                            if (button.kind == "key") mapping["key:${button.id}"] = KeyCatalog.usages.getValue(button.key)
+                            else button.gestures.forEach { (direction, key) ->
+                                mapping["gesture:${button.id}:$direction"] = KeyCatalog.usages.getValue(key)
+                            }
+                        }
+                        if (mapping.isEmpty()) {
+                            replyError(replyProxy, id, "请先绑定手势方向")
+                            return
+                        }
                         val token = connection.engine.openSession(mapping)
                         if (token == null) {
                             replyError(replyProxy, id, "未连接，无法开始控制")
                         } else {
                             controlling = true
+                            controllerLayout = layout
                             inputSuspended = false
                             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                             applyImmersive(true)
@@ -225,7 +244,7 @@ class MainActivity : Activity() {
                     val sessionId = payload?.optLong("sessionId", -1L) ?: -1L
                     val pointerId = payload?.optInt("pointerId", -1) ?: -1
                     val buttonId = payload?.optString("buttonId", "") ?: ""
-                    val result = connection.engine.down(sessionId, pointerId, buttonId)
+                    val result = connection.engine.down(sessionId, pointerId, "key:$buttonId")
                     if (result == KeyboardEngine.Result.ACCEPTED && keyVibrate) vibrate()
                     replyOk(replyProxy, id, JSONObject().put("result", result.name))
                 }
@@ -235,10 +254,41 @@ class MainActivity : Activity() {
                     connection.engine.up(sessionId, pointerId)
                     replyOk(replyProxy, id, JSONObject())
                 }
+                "gestureInput" -> {
+                    val args = requireNotNull(payload)
+                    val token = args.getLong("sessionId")
+                    val result = JSONObject().put("result", "IGNORED").put("direction", "").put("key", "").put("label", "")
+                    if (!connection.engine.connected) result.put("result", "DISCONNECTED")
+                    else if (token == connection.engine.session) {
+                        val dx = args.getDouble("dx")
+                        val dy = args.getDouble("dy")
+                        require(dx.isFinite() && dy.isFinite())
+                        val region = controllerLayout?.buttons?.firstOrNull {
+                            it.id == args.getString("regionId") && it.kind == "gesture"
+                        }
+                        if (region != null && maxOf(abs(dx), abs(dy)) >= 24) {
+                            val direction = if (abs(dx) >= abs(dy)) {
+                                if (dx >= 0) "right" else "left"
+                            } else if (dy >= 0) "down" else "up"
+                            val key = region.gestures[direction]
+                            result.put("direction", direction)
+                            if (key != null) {
+                                val pulse = connection.engine.beginPulse(token, "gesture:${region.id}:$direction")
+                                result.put("result", pulse.result.name).put("key", key).put("label", KeyCatalog.displayLabel(key))
+                                pulse.pointer?.let { pointer ->
+                                    backHandler.postDelayed({ connection.engine.up(token, pointer) }, 60)
+                                    if (gestureVibrate) vibrate()
+                                }
+                            }
+                        }
+                    }
+                    replyOk(replyProxy, id, result)
+                }
                 "releaseAll" -> { connection.engine.releaseAll(); replyOk(replyProxy, id, JSONObject()) }
                 "closeController" -> {
                     controlling = false
                     inputSuspended = false
+                    controllerLayout = null
                     connection.engine.closeSession()
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     applyImmersive(false)
@@ -251,15 +301,21 @@ class MainActivity : Activity() {
                         connection.engine.closeSession()
                         editing = true
                         drafts = layouts.current.mapValues { LayoutEditorState(it.value) }
+                        editorHistory.clear()
+                        dragSnapshot = null
+                        dragOrientation = null
                     }
                     val state = drafts.getValue(orientation())
                     replyOk(replyProxy, id, JSONObject().put("orientation", orientation())
-                        .put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo).put("dirty", editorDirty()))
+                        .put("buttons", buttonsJson(state.layout)).put("canUndo", editorHistory.isNotEmpty()).put("dirty", editorDirty()))
                 }
                 "editorDirty" -> replyOk(replyProxy, id, JSONObject().put("dirty", editorDirty()))
                 "editorBeginDrag" -> {
                     val keyId = payload?.optString("id", "") ?: ""
-                    val ok = drafts.getValue(payload!!.getString("orientation")).beginDrag(keyId)
+                    val direction = payload!!.getString("orientation")
+                    val before = editorSnapshot()
+                    val ok = dragSnapshot == null && drafts.getValue(direction).beginDrag(keyId)
+                    if (ok) { dragSnapshot = before; dragOrientation = direction }
                     replyOk(replyProxy, id, JSONObject().put("ok", ok))
                 }
                 "editorMoveBy" -> {
@@ -272,18 +328,20 @@ class MainActivity : Activity() {
                 }
                 "editorFinishDrag" -> {
                     val commit = payload?.optBoolean("commit", true) ?: true
-                    val state = drafts.getValue(payload!!.getString("orientation"))
-                    state.finishDrag(commit)
-                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                    val direction = payload!!.getString("orientation")
+                    finishEditorDrag(commit)
+                    val state = drafts.getValue(direction)
+                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", editorHistory.isNotEmpty()))
                 }
                 "editorSave" -> {
+                    require(dragSnapshot == null) { "请先结束拖动" }
                     val variants = drafts.mapValues { it.value.layout }
-                    val error = variants.values.mapNotNull { it.validate() }.firstOrNull()
+                    val error = PadLayout.validateVariants(variants)
                     if (error != null) replyError(replyProxy, id, error)
-                    else if (persist(layouts.replaceCurrent(variants))) { editing = false; drafts = emptyMap(); replyOk(replyProxy, id, JSONObject()) }
+                    else if (persist(layouts.replaceCurrent(variants))) { editing = false; clearEditor(); replyOk(replyProxy, id, JSONObject()) }
                     else replyError(replyProxy, id, "保存失败")
                 }
-                "editorCancel" -> { editing = false; drafts = emptyMap(); replyOk(replyProxy, id, JSONObject()) }
+                "editorCancel" -> { editing = false; clearEditor(); replyOk(replyProxy, id, JSONObject()) }
                 "editorResizeBy" -> {
                     val dw = payload?.optDouble("dw", 0.0)?.toFloat() ?: 0f
                     val dh = payload?.optDouble("dh", 0.0)?.toFloat() ?: 0f
@@ -304,21 +362,24 @@ class MainActivity : Activity() {
                     val minW = args.getDouble("minW").toFloat()
                     val minH = args.getDouble("minH").toFloat()
                     require(minW.isFinite() && minW > 0 && minH.isFinite() && minH > 0)
-                    require(state.beginDrag(keyId)) { "请先结束拖动并选中按键" }
+                    val before = editorSnapshot()
+                    require(dragSnapshot == null && state.beginDrag(keyId)) { "请先结束拖动并选中按键" }
                     if (size) state.resizeBy(dx * .01f, dy * .01f, minW, minH)
                     else state.moveBy(dx * .01f, dy * .01f, snap = false)
                     state.finishDrag(true)
+                    rememberEditor(before)
                     replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
                 }
                 "editorUndo" -> {
+                    finishEditorDrag(false)
+                    if (editorHistory.isNotEmpty()) restoreEditor(editorHistory.removeLast())
                     val state = drafts.getValue(orientation())
-                    state.undo()
-                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", editorHistory.isNotEmpty()))
                 }
                 "editorReset" -> {
+                    resetEditor()
                     val state = drafts.getValue(orientation())
-                    state.reset()
-                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                    replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", editorHistory.isNotEmpty()))
                 }
                 "editorAddKey" -> {
                     val keyName = payload?.optString("key", "") ?: ""
@@ -328,32 +389,88 @@ class MainActivity : Activity() {
                         val w = 0.24f; val h = 0.18f
                         val keyId = uniqueId(state.layout, keyName)
                         val (x, y) = freeSpot(state.layout, w, h)
-                        if (state.addKey(PadKey(keyId, KeyCatalog.displayLabel(keyName), keyName, x, y, w, h))) {
-                            replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                        if (changeEditor { state.addKey(PadKey(keyId, KeyCatalog.displayLabel(keyName), keyName, x, y, w, h)) }) {
+                            replyOk(replyProxy, id, editorReply())
                         } else replyError(replyProxy, id, "添加失败")
                     }
+                }
+                "editorAddGesture" -> {
+                    require(dragSnapshot == null) { "请先结束拖动" }
+                    var number = 1
+                    val used = drafts.values.flatMap { it.layout.buttons }.map { it.id }.toSet()
+                    while ("gesture_$number" in used) number++
+                    val keyId = "gesture_$number"
+                    val additions = drafts.mapValues { (direction, state) ->
+                        val width = if (direction == "portrait") .30f else .26f
+                        val height = if (direction == "portrait") .25f else .35f
+                        val spot = availableSpot(state.layout, width, height)
+                            ?: error("${if (direction == "portrait") "竖屏" else "横屏"}空间不足，请先缩小或移动现有按键")
+                        PadKey(keyId, "手势区 $number", "", spot.first, spot.second, width, height, kind = "gesture")
+                    }
+                    changeEditor {
+                        additions.forEach { (direction, region) -> drafts.getValue(direction).addKey(region) }
+                        true
+                    }
+                    replyOk(replyProxy, id, editorReply().put("selectedId", keyId))
+                }
+                "editorSetGesture" -> {
+                    val args = requireNotNull(payload)
+                    val keyId = args.getString("id")
+                    val direction = args.getString("direction")
+                    val key = args.getString("key")
+                    require(direction in setOf("up", "down", "left", "right"))
+                    require(key.isEmpty() || key in KeyCatalog.usages)
+                    require(drafts.values.all { state -> state.layout.buttons.any { it.id == keyId && it.kind == "gesture" } })
+                    changeEditor {
+                        val updated = editorSnapshot().mapValues { (_, layout) ->
+                            layout.copy(buttons = layout.buttons.map { button ->
+                                if (button.id != keyId) button else button.copy(
+                                    gestures = if (key.isEmpty()) button.gestures - direction else button.gestures + (direction to key))
+                            })
+                        }
+                        restoreEditor(updated)
+                        true
+                    }
+                    replyOk(replyProxy, id, editorReply())
                 }
                 "editorRemove" -> {
                     val keyId = payload?.optString("id", "") ?: ""
                     val state = drafts.getValue(orientation())
-                    if (state.removeKey(keyId)) {
-                        replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", state.canUndo))
+                    val region = state.layout.buttons.firstOrNull { it.id == keyId && it.kind == "gesture" }
+                    val changed = changeEditor {
+                        if (region == null) state.removeKey(keyId)
+                        else {
+                            require(drafts.values.all { it.layout.buttons.size > 1 }) { "每个方向至少保留一个按键或手势区" }
+                            drafts.values.forEach { it.removeKey(keyId) }
+                            true
+                        }
+                    }
+                    if (changed) {
+                        replyOk(replyProxy, id, editorReply())
                     } else replyError(replyProxy, id, "删除失败（至少保留一个按键）")
                 }
                 "editorSetKey" -> {
                     val keyId = payload?.optString("id", "") ?: ""
                     val keyName = payload?.optString("key", "") ?: ""
                     val state = drafts.getValue(orientation())
-                    if (state.setKeyValue(keyId, keyName)) {
-                        state.setLabel(keyId, KeyCatalog.displayLabel(keyName))
-                        replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
+                    if (changeEditor {
+                        val changed = state.setKeyValue(keyId, keyName)
+                        if (changed) state.setLabel(keyId, KeyCatalog.displayLabel(keyName))
+                        changed
+                    }) {
+                        replyOk(replyProxy, id, editorReply())
                     } else replyError(replyProxy, id, "改键值失败")
                 }
                 "editorSetLabel" -> {
                     val keyId = payload?.optString("id", "") ?: ""
                     val label = payload?.optString("label", "") ?: ""
                     val state = drafts.getValue(orientation())
-                    if (state.setLabel(keyId, label)) replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
+                    if (changeEditor {
+                        val changed = state.setLabel(keyId, label)
+                        if (changed && state.layout.buttons.any { it.id == keyId && it.kind == "gesture" })
+                            drafts.values.forEach { it.setLabel(keyId, label) }
+                        changed
+                    }) replyOk(replyProxy, id, editorReply())
                     else replyError(replyProxy, id, "改文字失败（1-24 个字符）")
                 }
                 "editorSetStyle" -> {
@@ -362,8 +479,8 @@ class MainActivity : Activity() {
                     val corner = payload?.optDouble("corner", 0.2)?.toFloat() ?: 0.2f
                     val opacity = payload?.optDouble("opacity", 1.0)?.toFloat() ?: 1f
                     val state = drafts.getValue(orientation())
-                    if (state.setStyle(keyId, color, corner, opacity)) {
-                        replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)))
+                    if (changeEditor { state.setStyle(keyId, color, corner, opacity) }) {
+                        replyOk(replyProxy, id, editorReply())
                     } else replyError(replyProxy, id, "设置外观失败")
                 }
                 "listKeys" -> {
@@ -445,8 +562,74 @@ class MainActivity : Activity() {
                 else -> replyError(replyProxy, id, "未知请求类型：$type")
             }
         } catch (e: Exception) {
-            try { replyProxy.postMessage(JSONObject().put("ok", false).put("error", "桥接解析失败：${e.message}").toString()) }
+            try {
+                val error = JSONObject().put("ok", false).put("error", e.message ?: "操作失败")
+                requestId?.let { error.put("id", it) }
+                replyProxy.postMessage(error.toString())
+            }
             catch (_: Exception) {}
+        }
+    }
+
+    private fun editorSnapshot() = drafts.mapValues { it.value.layout }
+
+    private fun restoreEditor(snapshot: Map<String, PadLayout>) {
+        drafts = snapshot.mapValues { LayoutEditorState(it.value) }
+    }
+
+    private fun rememberEditor(before: Map<String, PadLayout>) {
+        if (before == editorSnapshot()) return
+        if (editorHistory.size == 50) editorHistory.removeFirst()
+        editorHistory.addLast(before)
+    }
+
+    private fun changeEditor(change: () -> Boolean): Boolean {
+        require(editing && dragSnapshot == null) { "请先结束拖动" }
+        val before = editorSnapshot()
+        return try {
+            change().also { rememberEditor(before) }
+        } catch (error: Exception) {
+            restoreEditor(before)
+            throw error
+        }
+    }
+
+    private fun finishEditorDrag(commit: Boolean) {
+        val before = dragSnapshot ?: return
+        dragOrientation?.let { drafts.getValue(it).finishDrag(commit) }
+        if (commit) rememberEditor(before) else restoreEditor(before)
+        dragSnapshot = null
+        dragOrientation = null
+    }
+
+    private fun clearEditor() {
+        drafts = emptyMap()
+        editorHistory.clear()
+        dragSnapshot = null
+        dragOrientation = null
+    }
+
+    private fun editorReply() = JSONObject().put("buttons", buttonsJson(drafts.getValue(orientation()).layout))
+        .put("canUndo", editorHistory.isNotEmpty())
+
+    private fun resetEditor() {
+        finishEditorDrag(false)
+        changeEditor {
+            val direction = orientation()
+            val baseline = layouts.current.getValue(direction)
+            val gestures = baseline.buttons.filter { it.kind == "gesture" }
+            restoreEditor(editorSnapshot().mapValues { (other, current) ->
+                if (other == direction) baseline else {
+                    val ordinary = current.buttons.filter { it.kind == "key" }
+                    val regions = gestures.map { original ->
+                        val shape = current.buttons.firstOrNull { it.id == original.id && it.kind == "gesture" }
+                            ?: layouts.current.getValue(other).buttons.first { it.id == original.id }
+                        shape.copy(label = original.label, gestures = original.gestures)
+                    }
+                    current.copy(buttons = ordinary + regions)
+                }
+            })
+            true
         }
     }
 
@@ -557,6 +740,10 @@ class MainActivity : Activity() {
     }
 
     private fun freeSpot(layout: PadLayout, w: Float, h: Float): Pair<Float, Float> {
+        return availableSpot(layout, w, h) ?: (.02f to .02f)
+    }
+
+    private fun availableSpot(layout: PadLayout, w: Float, h: Float): Pair<Float, Float>? {
         var y = 0.02f
         while (y + h <= 1f) {
             var x = 0.02f
@@ -569,7 +756,7 @@ class MainActivity : Activity() {
             }
             y += 0.02f
         }
-        return 0.02f to 0.02f
+        return null
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()

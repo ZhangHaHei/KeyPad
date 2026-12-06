@@ -4,6 +4,74 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PadLayoutTest {
+    private fun gesture(id: String = "pages") = PadKey(
+        id, "翻页", "", .1f, .1f, .4f, .3f, kind = "gesture",
+        gestures = mapOf("left" to "PAGE_DOWN", "right" to "PAGE_UP")
+    )
+
+    @Test fun mixedKeysAndGestureRegionAreValid() {
+        val layout = PadLayout("portrait", listOf(
+            gesture(), PadKey("space", "Space", "SPACE", .1f, .5f, .6f, .2f)
+        ))
+        assertNull(layout.validate())
+        assertNotNull(layout.copy(buttons = layout.buttons.map {
+            if (it.id == "space") it.copy(y = .2f) else it
+        }).validate())
+    }
+
+    @Test fun gestureRegionsRejectUnknownDirectionsUsagesAndOrdinaryKeyValues() {
+        val valid = gesture()
+        val invalid = listOf(
+            valid.copy(kind = "trackpad"),
+            valid.copy(key = "SPACE"),
+            valid.copy(gestures = mapOf("diagonal" to "PAGE_DOWN")),
+            valid.copy(gestures = mapOf("left" to "")),
+            valid.copy(gestures = mapOf("left" to "INVALID"))
+        )
+        invalid.forEach { assertNotNull(PadLayout("portrait", listOf(it)).validate()) }
+        assertNull(PadLayout("portrait", listOf(valid.copy(gestures = emptyMap()))).validate())
+        val key = PadKey("space", "Space", "SPACE", .1f, .1f, .2f, .2f)
+        assertNotNull(PadLayout("portrait", listOf(key.copy(gestures = valid.gestures))).validate())
+    }
+
+    @Test fun sharedGestureMetadataAllowsIndependentGeometryAndOrdinaryKeys() {
+        val region = gesture()
+        val portrait = PadLayout("portrait", listOf(region))
+        val landscape = PadLayout("landscape", listOf(
+            region.copy(x = .4f, y = .4f, width = .5f, height = .4f),
+            PadKey("enter", "Enter", "ENTER", .02f, .02f, .2f, .2f)
+        ))
+        assertNull(PadLayout.validateVariants(mapOf("portrait" to portrait, "landscape" to landscape)))
+        for (replacement in listOf(
+            region.copy(id = "other"),
+            region.copy(label = "另一名称"),
+            region.copy(gestures = mapOf("left" to "PAGE_UP"))
+        )) {
+            assertNotNull(PadLayout.validateVariants(mapOf("portrait" to portrait,
+                "landscape" to PadLayout("landscape", listOf(replacement)))))
+        }
+        assertNotNull(PadLayout.validateVariants(mapOf("portrait" to portrait,
+            "landscape" to PadLayout.empty("landscape"))))
+    }
+
+    @Test fun gestureMappingEditsCanClearAndUndoWithoutAffectingGeometry() {
+        val original = gesture()
+        val state = LayoutEditorState(PadLayout("portrait", listOf(original)))
+        assertFalse(state.setKeyValue(original.id, "SPACE"))
+        assertFalse(state.setGestureMapping(original.id, "diagonal", "SPACE"))
+        assertFalse(state.setGestureMapping(original.id, "up", "INVALID"))
+        assertFalse(state.canUndo)
+        assertTrue(state.setGestureMapping(original.id, "up", "ENTER"))
+        assertEquals(original.copy(gestures = original.gestures + ("up" to "ENTER")), state.layout.buttons.single())
+        assertTrue(state.setGestureMapping(original.id, "left", ""))
+        assertFalse("left" in state.layout.buttons.single().gestures)
+        state.undo()
+        assertEquals("PAGE_DOWN", state.layout.buttons.single().gestures["left"])
+        state.undo()
+        assertEquals(original, state.layout.buttons.single())
+        assertFalse(state.canUndo)
+    }
+
     @Test fun resizeUsesInitialDimensionsAndKeepsAnchorAndNeighbors() {
         val original = PadLayout.default("landscape")
         val state = LayoutEditorState(original)

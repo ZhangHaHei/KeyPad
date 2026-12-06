@@ -1,5 +1,45 @@
 // 编辑器：渲染、点选、拖动/缩放、撤销/重置、网格、加删键、改键值/文字，通过桥驱动原生 LayoutEditorState。
+const GestureDirections = [
+  { name: 'up', arrow: '↑', label: '上滑' }, { name: 'down', arrow: '↓', label: '下滑' },
+  { name: 'left', arrow: '←', label: '左滑' }, { name: 'right', arrow: '→', label: '右滑' },
+];
+
+const KeyPicker = {
+  keys: null,
+  callback: null,
+  async load() {
+    if (!this.keys) this.keys = (await Bridge.call('listKeys')).keys;
+    return this.keys;
+  },
+  label(name) { return this.keys?.find(key => key.name === name)?.label || name.replaceAll('_', ' '); },
+  async open(callback) {
+    this.callback = callback;
+    document.getElementById('key-search').value = '';
+    Modal.open('key-picker');
+    document.getElementById('key-picker-msg').textContent = '正在读取按键…';
+    try {
+      await this.load();
+      this.render();
+    } catch (e) { document.getElementById('key-picker-msg').textContent = e.message; }
+  },
+  render() {
+    const query = document.getElementById('key-search').value.trim().toLowerCase().replaceAll('_', ' ');
+    const list = document.getElementById('key-picker-list');
+    list.replaceChildren();
+    const matches = (this.keys || []).filter(key => (key.label + ' ' + key.name.replaceAll('_', ' ')).toLowerCase().includes(query));
+    for (const key of matches) {
+      const button = document.createElement('button');
+      button.textContent = key.label;
+      button.dataset.key = key.name;
+      button.addEventListener('click', () => { Modal.close('key-picker'); this.callback(key.name); });
+      list.appendChild(button);
+    }
+    document.getElementById('key-picker-msg').textContent = matches.length ? '' : '没有匹配的按键';
+  },
+};
+
 const Editor = {
+  buttons: [],
   snap: false,
   selectedId: null,
   drag: null,
@@ -36,11 +76,13 @@ const Editor = {
   setMsg(m) { document.getElementById('editor-msg').textContent = m || ''; },
 
   render(buttons) {
+    this.buttons = buttons;
     const canvas = document.getElementById('editor-canvas');
     canvas.innerHTML = '';
     buttons.forEach(b => {
       const el = document.createElement('div');
       el.className = 'edit-key';
+      if (b.kind === 'gesture') el.classList.add('gesture-zone');
       el.dataset.id = b.id;
       el.dataset.x = b.x; el.dataset.y = b.y;
       el.dataset.width = b.width; el.dataset.height = b.height;
@@ -55,6 +97,12 @@ const Editor = {
       label.className = 'edit-key-label';
       label.textContent = b.label;
       el.appendChild(label);
+      if (b.kind === 'gesture') {
+        const hint = document.createElement('small');
+        hint.className = 'gesture-hint';
+        hint.textContent = '滑动区域 · ↑ ↓ ← →';
+        el.appendChild(hint);
+      }
       const handle = document.createElement('span');
       handle.className = 'edit-key-handle';
       el.appendChild(handle);
@@ -86,6 +134,8 @@ const Editor = {
     });
     const selected = Array.from(document.querySelectorAll('.edit-key')).some(el => el.dataset.id === this.selectedId);
     for (const button of document.querySelectorAll('#editor-fine button')) button.disabled = !selected;
+    const gesture = this.buttons.find(button => button.id === this.selectedId)?.kind === 'gesture';
+    document.getElementById('editor-setkey').textContent = gesture ? '手势映射' : '改键值';
   },
 
   down(e, el, id, mode) {
@@ -180,6 +230,60 @@ const Editor = {
       .then(r => this.render(r.buttons)).catch(e => this.setMsg(e.message)));
   },
 
+  async addGesture() {
+    try {
+      const previous = new Set(this.buttons.map(button => button.id));
+      const r = await Bridge.call('editorAddGesture');
+      this.selectedId = r.buttons.find(button => !previous.has(button.id))?.id || null;
+      this.render(r.buttons);
+      this.openGestures();
+    } catch (e) { this.setMsg(e.message); }
+  },
+
+  async openGestures() {
+    if (this.buttons.find(button => button.id === this.selectedId)?.kind !== 'gesture') return;
+    Modal.open('gesture-mapping');
+    document.getElementById('gesture-mapping-msg').textContent = '';
+    this.renderGestures();
+    try { await KeyPicker.load(); this.renderGestures(); }
+    catch (e) { document.getElementById('gesture-mapping-msg').textContent = e.message; }
+  },
+
+  renderGestures() {
+    const region = this.buttons.find(button => button.id === this.selectedId);
+    if (!region) return;
+    document.getElementById('gesture-mapping-title').textContent = region.label + ' · 手势映射';
+    const list = document.getElementById('gesture-directions');
+    list.replaceChildren();
+    for (const direction of GestureDirections) {
+      const row = document.createElement('div');
+      row.className = 'gesture-binding';
+      const label = document.createElement('span');
+      label.textContent = direction.arrow + ' ' + direction.label;
+      const key = region.gestures?.[direction.name] || '';
+      const bind = document.createElement('button');
+      bind.textContent = key ? KeyPicker.label(key) : '选择按键';
+      bind.dataset.direction = direction.name;
+      bind.addEventListener('click', () => KeyPicker.open(value => this.setGesture(region.id, direction.name, value)));
+      const clear = document.createElement('button');
+      clear.textContent = '清空';
+      clear.disabled = !key;
+      clear.setAttribute('aria-label', '清空' + direction.label + '映射');
+      clear.addEventListener('click', () => this.setGesture(region.id, direction.name, ''));
+      row.append(label, bind, clear);
+      list.appendChild(row);
+    }
+  },
+
+  async setGesture(id, direction, key) {
+    try {
+      const r = await Bridge.call('editorSetGesture', { id, direction, key });
+      this.render(r.buttons);
+      this.renderGestures();
+      document.getElementById('gesture-mapping-msg').textContent = '';
+    } catch (e) { document.getElementById('gesture-mapping-msg').textContent = e.message; }
+  },
+
   removeKey() {
     if (!this.selectedId) { this.setMsg('请先点选一个按键'); return; }
     Bridge.call('editorRemove', { id: this.selectedId })
@@ -189,6 +293,7 @@ const Editor = {
 
   setKey() {
     if (!this.selectedId) { this.setMsg('请先点选一个按键'); return; }
+    if (this.buttons.find(button => button.id === this.selectedId)?.kind === 'gesture') { this.openGestures(); return; }
     this.pickKey(key => Bridge.call('editorSetKey', { id: this.selectedId, key })
       .then(r => this.render(r.buttons)).catch(e => this.setMsg(e.message)));
   },
@@ -201,19 +306,7 @@ const Editor = {
   },
 
   pickKey(callback) {
-    const modal = document.getElementById('key-picker');
-    const list = document.getElementById('key-picker-list');
-    list.innerHTML = '';
-    Bridge.call('listKeys').then(r => {
-      r.keys.forEach(k => {
-        const b = document.createElement('button');
-        b.textContent = k.label;
-        b.className = 'key-option';
-        b.addEventListener('click', () => { Modal.close('key-picker'); callback(k.name); });
-        list.appendChild(b);
-      });
-      Modal.open('key-picker');
-    });
+    KeyPicker.open(callback);
   },
 
   openStyle() {
@@ -279,6 +372,8 @@ document.querySelectorAll('#editor-fine button').forEach(button =>
   button.addEventListener('click', () => Editor.step(Number(button.dataset.step))));
 Editor.showStepLabels();
 document.getElementById('editor-add').addEventListener('click', () => Editor.addKey());
+document.getElementById('editor-add-gesture').addEventListener('click', () => Editor.addGesture());
+document.getElementById('key-search').addEventListener('input', () => KeyPicker.render());
 document.getElementById('editor-delete').addEventListener('click', () => Editor.removeKey());
 document.getElementById('editor-setkey').addEventListener('click', () => Editor.setKey());
 document.getElementById('editor-setlabel').addEventListener('click', () => Editor.setLabel());
