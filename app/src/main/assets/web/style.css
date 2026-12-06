@@ -82,9 +82,9 @@ button.primary:active { background: #803e2a; }
 .stack::before, .stack::after { content: ""; position: absolute; width: 15px; height: 12px; border: 2px solid; border-radius: 3px; transform: skewY(-7deg); background: #e1e9d8; }
 .stack::before { left: 15px; top: 17px; } .stack::after { left: 10px; top: 11px; }
 #controller, #editor {
-  position: fixed; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  position: fixed; inset: 0;
 }
-#editor { background: var(--paper); display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 9px; }
+#editor { background: var(--paper); display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 9px; padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }
 .editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px 0; min-width: 0; }
 .editor-heading > div:first-child { min-width: 0; }
 .editor-heading small { font-size: 12px; color: var(--muted); }
@@ -121,13 +121,9 @@ button.primary:active { background: #803e2a; }
 .edit-key-handle { position: absolute; right: 0; bottom: 0; width: min(35%,32px); height: min(40%,32px); }
 .edit-key-handle::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; border-radius: 0 0 4px 0; }
 #controller {
-  display: grid; grid-template-rows: minmax(0,1fr); background: #ded2bd;
-  padding-top: max(env(safe-area-inset-top),var(--native-safe-top,0px));
-  padding-right: max(env(safe-area-inset-right),var(--native-safe-right,0px));
-  padding-bottom: max(env(safe-area-inset-bottom),var(--native-safe-bottom,0px));
-  padding-left: max(env(safe-area-inset-left),var(--native-safe-left,0px));
+  display: grid; grid-template-rows: minmax(0,1fr); background: #eee4d2;
 }
-#pad { margin: 5px; background: #eee4d2; }
+#pad { margin: 0; border-radius: 0; box-shadow: none; background: #eee4d2; }
 .key.pressed { transform: translateY(2px); filter: brightness(.88); box-shadow: inset 0 2px 4px #39271966; }
 .modal {
   position: fixed; inset: 0; z-index: 10; background: #362c2359; display: grid; align-items: end; justify-items: center;
