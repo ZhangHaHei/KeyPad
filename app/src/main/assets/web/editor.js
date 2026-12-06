@@ -20,14 +20,17 @@ const Editor = {
     }
   },
 
-  exit(save) {
+  async exit(save) {
     const finish = () => {
       document.getElementById('editor').hidden = true;
       document.getElementById('home').hidden = false;
       if (typeof refreshStatus === 'function') refreshStatus();
     };
-    if (save) Bridge.call('editorSave').then(finish).catch(e => this.setMsg(e.message));
-    else Bridge.call('editorCancel').then(finish);
+    try {
+      if (this.drag) await this.finish(false);
+      await Bridge.call(save ? 'editorSave' : 'editorCancel');
+      finish();
+    } catch (e) { this.setMsg(e.message); }
   },
 
   setMsg(m) { document.getElementById('editor-msg').textContent = m || ''; },
@@ -206,10 +209,10 @@ const Editor = {
         const b = document.createElement('button');
         b.textContent = k.label;
         b.className = 'key-option';
-        b.addEventListener('click', () => { modal.hidden = true; callback(k.name); });
+        b.addEventListener('click', () => { Modal.close('key-picker'); callback(k.name); });
         list.appendChild(b);
       });
-      modal.hidden = false;
+      Modal.open('key-picker');
     });
   },
 
@@ -236,7 +239,7 @@ const Editor = {
     document.querySelectorAll('#opacity-buttons button').forEach(b => {
       b.classList.toggle('active', parseFloat(b.dataset.opacity) === key.opacity);
     });
-    document.getElementById('style-modal').hidden = false;
+    Modal.open('style-modal');
   },
 
   currentKey() {
@@ -260,9 +263,9 @@ const Editor = {
     const modal = document.getElementById('label-modal');
     const input = document.getElementById('label-input');
     input.value = initial;
-    modal.hidden = false;
-    document.getElementById('label-ok').onclick = () => { modal.hidden = true; callback(input.value.trim()); };
-    document.getElementById('label-cancel').onclick = () => { modal.hidden = true; };
+    Modal.open('label-modal');
+    document.getElementById('label-ok').onclick = () => { Modal.close('label-modal'); callback(input.value.trim()); };
+    document.getElementById('label-cancel').onclick = () => { Modal.close('label-modal'); };
   },
 };
 
@@ -280,7 +283,7 @@ document.getElementById('editor-delete').addEventListener('click', () => Editor.
 document.getElementById('editor-setkey').addEventListener('click', () => Editor.setKey());
 document.getElementById('editor-setlabel').addEventListener('click', () => Editor.setLabel());
 document.getElementById('editor-style').addEventListener('click', () => Editor.openStyle());
-document.getElementById('style-close').addEventListener('click', () => { document.getElementById('style-modal').hidden = true; });
+document.getElementById('style-close').addEventListener('click', () => Modal.close('style-modal'));
 document.querySelectorAll('#shape-buttons button').forEach(b => {
   b.addEventListener('click', () => {
     const key = Editor.currentKey();
@@ -293,4 +296,4 @@ document.querySelectorAll('#opacity-buttons button').forEach(b => {
     if (key) Editor.setStyle(key.id, key.color, key.corner, parseFloat(b.dataset.opacity));
   });
 });
-document.getElementById('key-picker-cancel').addEventListener('click', () => { document.getElementById('key-picker').hidden = true; });
+document.getElementById('key-picker-cancel').addEventListener('click', () => Modal.close('key-picker'));

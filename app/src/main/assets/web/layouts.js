@@ -3,10 +3,10 @@ const Layouts = {
   async open() {
     document.getElementById('layout-msg').textContent = '';
     await this.refresh();
-    document.getElementById('layout-manager').hidden = false;
+    Modal.open('layout-manager');
   },
 
-  close() { document.getElementById('layout-manager').hidden = true; },
+  close() { Modal.close('layout-manager'); },
 
   msg(m) { document.getElementById('layout-msg').textContent = m || ''; },
 
@@ -75,10 +75,10 @@ const Layouts = {
     ['方向键', 'WASD', '阅读', '空白'].forEach(t => {
       const b = document.createElement('button');
       b.textContent = t;
-      b.addEventListener('click', () => { modal.hidden = true; callback(t); });
+      b.addEventListener('click', () => { Modal.close('template-picker'); callback(t); });
       list.appendChild(b);
     });
-    modal.hidden = false;
+    Modal.open('template-picker');
   },
 
   promptName(title, callback, initial) {
@@ -86,9 +86,9 @@ const Layouts = {
     document.getElementById('name-modal-title').textContent = title;
     const input = document.getElementById('name-input');
     input.value = initial || '';
-    modal.hidden = false;
-    document.getElementById('name-ok').onclick = () => { modal.hidden = true; callback(input.value.trim()); };
-    document.getElementById('name-cancel').onclick = () => { modal.hidden = true; };
+    Modal.open('name-modal');
+    document.getElementById('name-ok').onclick = () => { Modal.close('name-modal'); callback(input.value.trim()); };
+    document.getElementById('name-cancel').onclick = () => { Modal.close('name-modal'); };
   },
 };
 
@@ -99,4 +99,4 @@ document.getElementById('layout-rename').addEventListener('click', () => Layouts
 document.getElementById('layout-delete').addEventListener('click', () => Layouts.remove());
 document.getElementById('layout-export').addEventListener('click', () => Layouts.exportJson());
 document.getElementById('layout-import').addEventListener('click', () => Layouts.importJson());
-document.getElementById('template-picker-cancel').addEventListener('click', () => { document.getElementById('template-picker').hidden = true; });
+document.getElementById('template-picker-cancel').addEventListener('click', () => Modal.close('template-picker'));

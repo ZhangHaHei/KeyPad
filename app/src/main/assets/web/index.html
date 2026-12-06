@@ -10,7 +10,10 @@
   <div id="home">
     <header class="masthead">
       <h1 class="wordmark"><span class="brand-key" aria-hidden="true">⌘</span>KeyPad</h1>
-      <button id="connection-chip" aria-haspopup="dialog"><i aria-hidden="true"></i><span id="connection-label">蓝牙连接</span></button>
+      <div class="header-actions">
+        <button id="connection-chip" aria-haspopup="dialog"><i aria-hidden="true"></i><span id="connection-label">蓝牙连接</span></button>
+        <button id="open-settings" aria-haspopup="dialog">设置</button>
+      </div>
     </header>
     <main>
       <section class="desk-card">
@@ -43,12 +46,26 @@
   </section>
   <div id="controller" hidden>
     <div id="pad"></div>
-    <div id="controller-toolbar">
-      <strong id="controller-name"></strong><button id="release-all">释放全部</button>
-      <button id="vibrate-toggle">震动关</button>
-      <button id="exit-controller">退出</button>
-    </div>
   </div>
+
+  <section id="settings-sheet" class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+    <div class="modal-box">
+      <h3 id="settings-title">设置</h3>
+      <label class="setting-row"><span>普通按键震动</span><input id="key-vibrate" type="checkbox" role="switch"></label>
+      <label class="setting-row"><span>滑动手势震动</span><input id="gesture-vibrate" type="checkbox" role="switch"></label>
+      <p id="settings-msg" class="layout-msg" role="status"></p>
+      <button id="settings-close">完成</button>
+    </div>
+  </section>
+
+  <section id="editor-leave" class="modal" role="dialog" aria-modal="true" aria-labelledby="editor-leave-title" hidden>
+    <div class="modal-box">
+      <h3 id="editor-leave-title">结束本次编辑？</h3>
+      <button id="editor-leave-save" class="primary">保存并返回</button>
+      <button id="editor-leave-discard">放弃本次修改</button>
+      <button id="editor-leave-stay">继续编辑</button>
+    </div>
+  </section>
 
   <div id="editor" hidden>
     <header class="editor-heading"><div><small>布局编辑</small><h2 id="editor-name">我的键盘</h2></div>

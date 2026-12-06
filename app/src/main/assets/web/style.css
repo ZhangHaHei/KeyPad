@@ -36,6 +36,11 @@ button.primary:active { background: #803e2a; }
   max-width: 960px; margin: auto;
 }
 .masthead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.header-actions { display: flex; align-items: center; gap: 6px; }
+#home .wordmark { flex-shrink: 0; }
+#open-settings { padding: 8px 11px; border-radius: 24px; font-size: 14px; }
+.setting-row { display: flex; align-items: center; justify-content: space-between; min-height: 52px; gap: 12px; }
+.setting-row input[role="switch"] { width: 46px; height: 26px; margin: 0; accent-color: var(--sage); cursor: pointer; }
 .wordmark { display: flex; align-items: center; gap: 10px; font: italic bold 30px/1 Georgia, serif; letter-spacing: -1.6px; }
 .brand-key {
   width: 35px; height: 35px; display: grid; place-items: center; font: 24px/1 sans-serif;
@@ -45,6 +50,13 @@ button.primary:active { background: #803e2a; }
 #connection-chip i { width: 8px; height: 8px; background: #96785a; border-radius: 50%; }
 #connection-chip.connected { color: #34543c; background: #e3ebdb; }
 #connection-chip.connected i { background: #527747; }
+@media (max-width: 380px) {
+  .wordmark { font-size: 25px; gap: 6px; }
+  .brand-key { width: 30px; height: 32px; font-size: 22px; }
+  .header-actions { gap: 4px; }
+  #connection-chip { padding: 8px; gap: 5px; font-size: 12px; }
+  #open-settings { padding: 8px; font-size: 13px; }
+}
 #home main { display: grid; gap: 23px; }
 .desk-card {
   background: var(--card); border-radius: 24px; overflow: hidden; border: 1px solid #d8c9b4;
@@ -108,12 +120,9 @@ button.primary:active { background: #803e2a; }
 .edit-key-label { pointer-events: none; }
 .edit-key-handle { position: absolute; right: 0; bottom: 0; width: min(35%,32px); height: min(40%,32px); }
 .edit-key-handle::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; border-radius: 0 0 4px 0; }
-#controller { display: grid; grid-template-rows: minmax(0,1fr) auto; background: #ded2bd; gap: 5px; }
-#pad { margin: 5px 5px 0; background: #eee4d2; }
+#controller { display: grid; grid-template-rows: minmax(0,1fr); background: #ded2bd; }
+#pad { margin: 5px; background: #eee4d2; }
 .key.pressed { transform: translateY(2px); filter: brightness(.88); box-shadow: inset 0 2px 4px #39271966; }
-#controller-toolbar { padding: 2px 9px 6px; display: flex; align-items: center; gap: 6px; }
-#controller-name { margin-right: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-#controller-toolbar button { flex-shrink: 0; font-size: 14px; }
 .modal {
   position: fixed; inset: 0; z-index: 10; background: #362c2359; display: grid; align-items: end; justify-items: center;
   padding: max(12px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
