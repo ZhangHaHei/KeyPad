@@ -34,14 +34,13 @@
 
   <section id="connection-sheet" class="modal" role="dialog" aria-modal="true" aria-labelledby="connection-title" hidden>
     <div class="modal-box">
-      <h3 id="connection-title">连接电脑</h3>
+      <h3 id="connection-title" tabindex="-1">连接电脑</h3>
       <p id="status" class="status">正在读取蓝牙状态…</p>
       <button id="enable" class="primary">启用蓝牙键盘</button>
       <button id="list-devices">选择已配对设备 ▸</button>
       <div id="devices" class="devices" hidden></div>
       <button id="discoverable">让新电脑发现手机（120 秒）</button>
       <button id="disconnect" hidden>断开连接</button>
-      <button id="connection-close">完成</button>
     </div>
   </section>
   <div id="controller" hidden>
@@ -54,7 +53,6 @@
       <label class="setting-row"><span>普通按键震动</span><input id="key-vibrate" type="checkbox" role="switch"></label>
       <label class="setting-row"><span>滑动手势震动</span><input id="gesture-vibrate" type="checkbox" role="switch"></label>
       <p id="settings-msg" class="layout-msg" role="status"></p>
-      <button id="settings-close">完成</button>
     </div>
   </section>
 
@@ -103,7 +101,6 @@
     <div class="modal-box">
       <h3>选择按键</h3>
       <div id="key-picker-list" class="key-picker-list"></div>
-      <button id="key-picker-cancel">取消</button>
     </div>
   </div>
 
@@ -131,7 +128,6 @@
         <button id="layout-export">导出</button>
         <button id="layout-import">导入</button>
       </div>
-      <button id="layout-manager-close">关闭</button>
     </div>
   </div>
 
@@ -139,7 +135,6 @@
     <div class="modal-box">
       <h3>选择模板</h3>
       <div id="template-list" class="key-picker-list"></div>
-      <button id="template-picker-cancel">取消</button>
     </div>
   </div>
 
@@ -177,7 +172,6 @@
           <button data-opacity="0.4">40%</button>
         </div>
       </div>
-      <button id="style-close">关闭</button>
     </div>
   </div>
 

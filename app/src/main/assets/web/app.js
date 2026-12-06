@@ -2,7 +2,6 @@ let pollTimer = null;
 let connectionState = '';
 let currentKeyCount = 0;
 let connectionOpener = null;
-let explicitConnectionPending = false;
 let statusRequest = 0;
 const Modal = {
   stack: [],
@@ -91,13 +90,21 @@ const stateLabels = {
 function openConnection() {
   connectionOpener = document.activeElement;
   Modal.open('connection-sheet');
-  document.getElementById('connection-close').focus();
+  document.getElementById('connection-title').focus();
 }
 
 function closeConnection() {
-  explicitConnectionPending = false;
   Modal.close('connection-sheet');
   connectionOpener?.focus();
+}
+
+async function returnHomeAfterConnection() {
+  for (const entry of [...Modal.stack].reverse()) Modal.close(entry.id);
+  if (!document.getElementById('controller').hidden) await Controller.exit();
+  // Keep native editor drafts available if the user returns to editing.
+  if (Editor.drag) await Editor.finish(false);
+  document.getElementById('editor').hidden = true;
+  document.getElementById('home').hidden = false;
 }
 
 function keyInk(color) {
@@ -132,12 +139,7 @@ async function refreshStatus() {
     document.getElementById('enable').hidden = ['READY','CONNECTING','CONNECTED','DISCONNECTING'].includes(s.state);
     const enter = document.getElementById('enter-controller');
     if (enter) enter.disabled = ['REGISTERING','CONNECTING','DISCONNECTING'].includes(s.state);
-    if (explicitConnectionPending && connected) {
-      explicitConnectionPending = false;
-      if (!document.getElementById('connection-sheet').hidden &&
-          !document.getElementById('home').hidden && Modal.top() === 'connection-sheet') closeConnection();
-    } else if (['ERROR','DISABLED','PERMISSION_REQUIRED','UNSUPPORTED'].includes(s.state) ||
-      (s.state === 'READY' && previousState === 'CONNECTING')) explicitConnectionPending = false;
+    if (connected && previousState !== 'CONNECTED') await returnHomeAfterConnection();
   } catch (e) {
     el.textContent = '错误：' + e.message;
   }
@@ -191,14 +193,12 @@ async function toggleDevices() {
 async function connectDevice(address) {
   const box = document.getElementById('devices');
   try {
-    explicitConnectionPending = true;
     await Bridge.call('connect', { address });
     box.innerHTML = '';
     box.hidden = true;
     document.getElementById('list-devices').textContent = '选择已配对设备 ▸';
     refreshStatus();
   } catch (e) {
-    explicitConnectionPending = false;
     box.textContent = '连接失败：' + e.message;
   }
 }
@@ -213,9 +213,7 @@ document.getElementById('discoverable').addEventListener('click', discoverable);
 document.getElementById('list-devices').addEventListener('click', toggleDevices);
 document.getElementById('disconnect').addEventListener('click', disconnectDevice);
 document.getElementById('connection-chip').addEventListener('click', openConnection);
-document.getElementById('connection-close').addEventListener('click', closeConnection);
 document.getElementById('open-settings').addEventListener('click', () => Settings.open());
-document.getElementById('settings-close').addEventListener('click', () => Modal.close('settings-sheet'));
 document.getElementById('key-vibrate').addEventListener('change', e => Settings.change('keyVibrate', e.target));
 document.getElementById('gesture-vibrate').addEventListener('change', e => Settings.change('gestureVibrate', e.target));
 document.getElementById('editor-leave-stay').addEventListener('click', () => Modal.close('editor-leave'));
@@ -234,6 +232,18 @@ document.getElementById('enter-controller').addEventListener('click', () => {
 });
 document.getElementById('edit-layout').addEventListener('click', () => Editor.enter());
 document.getElementById('manage-layouts').addEventListener('click', () => Layouts.open());
+
+for (const modal of document.querySelectorAll('.modal')) {
+  let startedOnBackdrop = false;
+  modal.addEventListener('pointerdown', event => {
+    startedOnBackdrop = event.target === modal;
+  });
+  modal.addEventListener('click', event => {
+    if (startedOnBackdrop && event.target === modal && Modal.top() === modal.id)
+      window.KeyPadNavigation.handleBack();
+    startedOnBackdrop = false;
+  });
+}
 
 startPolling();
 refreshStatus();

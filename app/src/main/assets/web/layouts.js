@@ -92,11 +92,9 @@ const Layouts = {
   },
 };
 
-document.getElementById('layout-manager-close').addEventListener('click', () => Layouts.close());
 document.getElementById('layout-create').addEventListener('click', () => Layouts.create());
 document.getElementById('layout-copy').addEventListener('click', () => Layouts.copy());
 document.getElementById('layout-rename').addEventListener('click', () => Layouts.rename());
 document.getElementById('layout-delete').addEventListener('click', () => Layouts.remove());
 document.getElementById('layout-export').addEventListener('click', () => Layouts.exportJson());
 document.getElementById('layout-import').addEventListener('click', () => Layouts.importJson());
-document.getElementById('template-picker-cancel').addEventListener('click', () => Modal.close('template-picker'));
