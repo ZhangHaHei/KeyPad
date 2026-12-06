@@ -78,6 +78,7 @@
     </div>
     <div id="editor-toolbar2">
       <button id="editor-add">添加按键</button>
+      <button id="editor-add-gesture">添加手势区</button>
       <button id="editor-delete">删除</button>
       <button id="editor-setkey">改键值</button>
       <button id="editor-setlabel">改文字</button>
@@ -100,9 +101,20 @@
   <div id="key-picker" class="modal" hidden>
     <div class="modal-box">
       <h3>选择按键</h3>
+      <input id="key-search" type="search" placeholder="搜索按键，例如 Enter" aria-label="搜索按键" autocomplete="off">
       <div id="key-picker-list" class="key-picker-list"></div>
+      <p id="key-picker-msg" class="layout-msg" role="status"></p>
     </div>
   </div>
+
+  <section id="gesture-mapping" class="modal" role="dialog" aria-modal="true" aria-labelledby="gesture-mapping-title" hidden>
+    <div class="modal-box">
+      <h3 id="gesture-mapping-title">手势映射</h3>
+      <p class="status">横竖屏共用。滑动后抬手触发一次，点按区域不触发。</p>
+      <div id="gesture-directions"></div>
+      <p id="gesture-mapping-msg" class="layout-msg" role="status"></p>
+    </div>
+  </section>
 
   <div id="label-modal" class="modal" hidden>
     <div class="modal-box">

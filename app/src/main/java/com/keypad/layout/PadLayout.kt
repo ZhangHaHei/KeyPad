@@ -5,7 +5,8 @@ import kotlin.math.round
 
 data class PadKey(val id: String, val label: String, val key: String,
     val x: Float, val y: Float, val width: Float, val height: Float,
-    val color: String = "#607254", val corner: Float = 0.2f, val opacity: Float = 1f)
+    val color: String = "#607254", val corner: Float = 0.2f, val opacity: Float = 1f,
+    val kind: String = "key", val gestures: Map<String, String> = emptyMap())
 
 data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
     fun validate(): String? {
@@ -13,7 +14,15 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
         if (buttons.map { it.id }.toSet().size != buttons.size) return "按键 ID 重复"
         for (b in buttons) {
             if (b.id.isBlank() || b.id.length > 40) return "按键 ID 无效"
-            if (KeyCatalog.usages[b.key] == null) return "按键映射无效"
+            when (b.kind) {
+                "key" -> if (KeyCatalog.usages[b.key] == null || b.gestures.isNotEmpty()) return "按键映射无效"
+                "gesture" -> {
+                    if (b.key.isNotEmpty()) return "手势区应使用方向映射"
+                    if (b.gestures.keys.any { it !in gestureDirections } ||
+                        b.gestures.values.any { it !in KeyCatalog.usages }) return "手势方向映射无效"
+                }
+                else -> return "布局元素类型无效"
+            }
             if (b.label.isBlank() || b.label.length > 24) return "按键名称无效"
             if (!b.color.matches(Regex("^#[0-9a-fA-F]{6}$"))) return "按键颜色无效"
             if (!b.corner.isFinite() || b.corner < 0f || b.corner > 1f) return "按键圆角无效"
@@ -38,6 +47,21 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
             x=align(x).coerceIn(0f,1f-b.width), y=align(y).coerceIn(0f,1f-b.height)) })
     }
     companion object {
+        val gestureDirections = setOf("up", "down", "left", "right")
+
+        fun validateVariants(variants: Map<String, PadLayout>): String? {
+            if (variants.keys != setOf("portrait", "landscape")) return "布局方向不完整"
+            for ((direction, layout) in variants) {
+                if (direction != layout.orientation) return "布局方向不一致"
+                layout.validate()?.let { return it }
+            }
+            fun gestureBindings(layout: PadLayout) = layout.buttons.filter { it.kind == "gesture" }
+                .associate { it.id to (it.label to it.gestures) }
+            if (gestureBindings(variants.getValue("portrait")) != gestureBindings(variants.getValue("landscape")))
+                return "横竖屏手势区名称或方向映射不一致"
+            return null
+        }
+
         fun default(orientation: String): PadLayout {
             require(orientation in listOf("portrait", "landscape"))
             val p = if (orientation == "landscape") listOf(
@@ -154,10 +178,23 @@ class LayoutEditorState(initial: PadLayout) {
     fun setKeyValue(id: String, key: String): Boolean {
         if (KeyCatalog.usages[key] == null) return false
         val current = layout.buttons.firstOrNull { it.id == id } ?: return false
+        if (current.kind != "key") return false
         if (current.key == key) return false
         finishDrag(false)
         remember(layout)
         layout = layout.copy(buttons = layout.buttons.map { if (it.id == id) it.copy(key = key) else it })
+        return true
+    }
+    fun setGestureMapping(id: String, direction: String, key: String): Boolean {
+        if (direction !in PadLayout.gestureDirections || (key.isNotEmpty() && key !in KeyCatalog.usages)) return false
+        val current = layout.buttons.firstOrNull { it.id == id && it.kind == "gesture" } ?: return false
+        val replacement = if (key.isEmpty()) current.gestures - direction else current.gestures + (direction to key)
+        if (replacement == current.gestures) return false
+        finishDrag(false)
+        remember(layout)
+        layout = layout.copy(buttons = layout.buttons.map {
+            if (it.id == id) it.copy(gestures = replacement) else it
+        })
         return true
     }
     fun setLabel(id: String, label: String): Boolean {

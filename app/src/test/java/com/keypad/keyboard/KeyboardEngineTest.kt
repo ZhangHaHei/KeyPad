@@ -109,4 +109,57 @@ class KeyboardEngineTest {
     @Test fun newLayoutReleasesOldKeysBeforeOpening() {
         val s = start(); engine.down(s, 1, "right"); engine.openSession(mapOf("a" to 4)); keys()
     }
+
+    @Test fun gesturePulseReleasesOnlyItsOwnReference() {
+        val s = start(mapOf("held" to 4, "swipe" to 5))
+        engine.down(s, 1, "held")
+        val pulse = engine.beginPulse(s, "swipe")
+        assertEquals(KeyboardEngine.Result.ACCEPTED, pulse.result)
+        keys(4, 5)
+        engine.up(s, pulse.pointer!!)
+        keys(4)
+        engine.up(s, 1)
+        keys()
+    }
+
+    @Test fun gestureForHeldSameKeyNeverReleasesPhysicalFinger() {
+        val s = start(mapOf("held" to 4, "swipe" to 4))
+        engine.down(s, 1, "held")
+        val count = fake.reports.size
+        val pulse = engine.beginPulse(s, "swipe")
+        engine.up(s, pulse.pointer!!)
+        keys(4)
+        assertEquals(count, fake.reports.size)
+        engine.up(s, 1)
+        keys()
+    }
+
+    @Test fun rapidSwipesOfSameKeyCreateTwoTapsAndOldTimerCannotReleaseNewPulse() {
+        val s = start(mapOf("swipe" to 4))
+        val first = engine.beginPulse(s, "swipe")
+        val count = fake.reports.size
+        val second = engine.beginPulse(s, "swipe")
+        assertEquals(count + 2, fake.reports.size)
+        assertArrayEquals(ByteArray(8), fake.reports[fake.reports.lastIndex - 1])
+        engine.up(s, first.pointer!!)
+        keys(4)
+        engine.up(s, second.pointer!!)
+        keys()
+    }
+
+    @Test fun gestureRespectsSixKeyLimitAndOldSessionCannotReleaseFreshPulse() {
+        val s = start(KeyCatalog.usages)
+        ('A'..'F').forEachIndexed { i, key -> engine.down(s, i, key.toString()) }
+        assertEquals(KeyboardEngine.Result.ROLLOVER_LIMIT, engine.beginPulse(s, "G").result)
+        val alias = engine.beginPulse(s, "A")
+        assertEquals(KeyboardEngine.Result.ACCEPTED, alias.result)
+        engine.closeSession()
+        val current = engine.openSession(mapOf("swipe" to 5))!!
+        val pulse = engine.beginPulse(current, "swipe")
+        engine.up(s, alias.pointer!!)
+        keys(5)
+        assertEquals(KeyboardEngine.Result.IGNORED, engine.beginPulse(s, "swipe").result)
+        engine.up(current, pulse.pointer!!)
+        keys()
+    }
 }
