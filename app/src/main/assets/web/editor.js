@@ -283,7 +283,6 @@ document.getElementById('editor-delete').addEventListener('click', () => Editor.
 document.getElementById('editor-setkey').addEventListener('click', () => Editor.setKey());
 document.getElementById('editor-setlabel').addEventListener('click', () => Editor.setLabel());
 document.getElementById('editor-style').addEventListener('click', () => Editor.openStyle());
-document.getElementById('style-close').addEventListener('click', () => Modal.close('style-modal'));
 document.querySelectorAll('#shape-buttons button').forEach(b => {
   b.addEventListener('click', () => {
     const key = Editor.currentKey();
@@ -296,4 +295,3 @@ document.querySelectorAll('#opacity-buttons button').forEach(b => {
     if (key) Editor.setStyle(key.id, key.color, key.corner, parseFloat(b.dataset.opacity));
   });
 });
-document.getElementById('key-picker-cancel').addEventListener('click', () => Modal.close('key-picker'));

@@ -15,6 +15,8 @@ import android.os.ResultReceiver
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -102,7 +104,17 @@ class MainActivity : Activity() {
             webViewClient = object : WebViewClientCompat() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     loader.shouldInterceptRequest(request.url)
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    publishCutoutInsets(view, view.rootWindowInsets)
+                    view.requestApplyInsets()
+                }
             }
+        }
+        wv.setOnApplyWindowInsetsListener { _, insets ->
+            publishCutoutInsets(wv, insets)
+            insets
         }
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -532,6 +544,8 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         // WebView 的 JS 通过 resize 事件处理横竖屏切换。
+        if (controlling) applyImmersive(true)
+        webView?.requestApplyInsets()
     }
 
     private fun uniqueId(layout: PadLayout, name: String): String {
@@ -562,9 +576,44 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun applyImmersive(immersive: Boolean) {
-        window.decorView.systemUiVisibility = if (immersive)
-            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val decor = window.decorView
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(!immersive)
+            decor.windowInsetsController?.let { controller ->
+                val appearance = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                controller.setSystemBarsAppearance(appearance, appearance)
+                if (immersive) {
+                    controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsets.Type.systemBars())
+                } else controller.show(WindowInsets.Type.systemBars())
+            }
+        } else {
+            window.decorView.systemUiVisibility = if (immersive)
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+        webView?.requestApplyInsets()
+    }
+
+    private fun publishCutoutInsets(view: WebView, insets: WindowInsets?) {
+        val safe = insets?.displayCutout
+        val density = resources.displayMetrics.density
+        val top = (safe?.safeInsetTop ?: 0) / density
+        val right = (safe?.safeInsetRight ?: 0) / density
+        val bottom = (safe?.safeInsetBottom ?: 0) / density
+        val left = (safe?.safeInsetLeft ?: 0) / density
+        view.evaluateJavascript("""
+            (function() {
+                const style = document.documentElement.style;
+                style.setProperty('--native-safe-top', '${top}px');
+                style.setProperty('--native-safe-right', '${right}px');
+                style.setProperty('--native-safe-bottom', '${bottom}px');
+                style.setProperty('--native-safe-left', '${left}px');
+            })();
+        """.trimIndent(), null)
     }
 
     private fun vibrate() {
@@ -649,7 +698,10 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!::connection.isInitialized) return
-        if (hasFocus) resumeInput() else suspendInput()
+        if (hasFocus) {
+            if (controlling) applyImmersive(true)
+            resumeInput()
+        } else suspendInput()
     }
 
     override fun onDestroy() {
