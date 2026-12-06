@@ -3,7 +3,7 @@ const Editor = {
   snap: false,
   selectedId: null,
   drag: null,
-  COLORS: ['#223a49', '#4a6b52', '#6b4a4a', '#4a5570', '#6b604a', '#544a70', '#3a3a3a', '#704a63'],
+  COLORS: ['#607254', '#a6593e', '#e8c79c', '#c5c6a0', '#d3a49b', '#857489', '#615147', '#223a49'],
 
   async enter() {
     try {
@@ -45,6 +45,7 @@ const Editor = {
       el.dataset.corner = b.corner;
       el.dataset.opacity = b.opacity;
       el.style.background = b.color;
+      el.style.color = keyInk(b.color);
       el.style.borderRadius = (b.corner * 50) + '%';
       el.style.opacity = b.opacity;
       const label = document.createElement('span');
@@ -222,7 +223,11 @@ const Editor = {
       const s = document.createElement('button');
       s.className = 'swatch';
       s.style.background = c;
-      s.addEventListener('click', () => this.setStyle(key.id, c, key.corner, key.opacity));
+      s.setAttribute('aria-label', '颜色 ' + c);
+      s.addEventListener('click', () => {
+        const current = this.currentKey();
+        if (current) this.setStyle(current.id, c, current.corner, current.opacity);
+      });
       swatches.appendChild(s);
     });
     document.querySelectorAll('#shape-buttons button').forEach(b => {

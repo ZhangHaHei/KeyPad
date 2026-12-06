@@ -129,7 +129,7 @@ class MainActivity : Activity() {
                 "getStatus" -> {
                     val layout = layouts.current.getValue(orientation())
                     replyOk(replyProxy, id, JSONObject().put("state", connection.state.name).put("detail", connection.detail)
-                        .put("vibrate", vibrateEnabled).put("keyCount", layout.buttons.size))
+                        .put("vibrate", vibrateEnabled).put("keyCount", layout.buttons.size).put("layoutName", layouts.selected))
                 }
                 "enable" -> { enable(); replyOk(replyProxy, id, JSONObject()) }
                 "discoverable" -> { discoverable(); replyOk(replyProxy, id, JSONObject()) }
@@ -520,7 +520,7 @@ class MainActivity : Activity() {
     private fun applyImmersive(immersive: Boolean) {
         window.decorView.systemUiVisibility = if (immersive)
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        else View.SYSTEM_UI_FLAG_VISIBLE
+        else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
 
     private fun vibrate() {

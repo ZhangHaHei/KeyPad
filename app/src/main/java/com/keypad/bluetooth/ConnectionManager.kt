@@ -31,7 +31,7 @@ class ConnectionManager(private val context: Context, private val changed: () ->
     private var ledReport = byteArrayOf(0)
     var state = State.DISABLED
         private set
-    var detail = "点击“检查并启用”开始"
+    var detail = "点「启用蓝牙键盘」，然后选择要连接的电脑。"
         private set
     val engine = KeyboardEngine(this) {
         handler.post { fail("报告发送失败，已清空按键；请重新连接") }

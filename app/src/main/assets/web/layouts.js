@@ -17,6 +17,7 @@ const Layouts = {
     r.layouts.forEach(name => {
       const b = document.createElement('button');
       b.textContent = name + (name === r.selected ? '（当前）' : '');
+      b.setAttribute('aria-current', String(name === r.selected));
       b.addEventListener('click', () => this.select(name));
       list.appendChild(b);
     });

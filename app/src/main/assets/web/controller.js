@@ -12,6 +12,7 @@ const Controller = {
       document.getElementById('home').hidden = true;
       document.getElementById('controller').hidden = false;
     } catch (e) {
+      openConnection();
       document.getElementById('status').textContent = '无法进入控制器：' + e.message;
     }
   },
@@ -49,6 +50,7 @@ const Controller = {
       el.style.width = (b.width * 100) + '%';
       el.style.height = (b.height * 100) + '%';
       el.style.background = b.color;
+      el.style.color = keyInk(b.color);
       el.style.borderRadius = (b.corner * 50) + '%';
       el.style.opacity = b.opacity;
       el.addEventListener('pointerdown', (e) => this.down(e, b.id));
