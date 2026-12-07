@@ -50,13 +50,11 @@ const Controller = {
       el.className = 'key';
       if (b.kind === 'gesture') {
         el.classList.add('gesture-zone');
-        const name = document.createElement('span');
-        name.textContent = b.label;
+        el.setAttribute('aria-label', b.label);
         const feedback = document.createElement('small');
         feedback.className = 'gesture-feedback';
-        feedback.textContent = '↑ ↓ ← → 滑动后抬手';
         feedback.setAttribute('aria-live', 'polite');
-        el.append(name, feedback);
+        el.append(feedback);
       } else el.textContent = b.label;
       el.dataset.id = b.id;
       el.style.left = (b.x * 100) + '%';
@@ -68,7 +66,6 @@ const Controller = {
       el.style.borderRadius = (b.corner * 50) + '%';
       el.style.opacity = b.opacity;
       el.addEventListener('pointerdown', (e) => this.down(e, b, el));
-      el.addEventListener('pointermove', (e) => this.move(e));
       el.addEventListener('pointerup', (e) => this.up(e));
       el.addEventListener('pointercancel', (e) => this.up(e));
       el.addEventListener('lostpointercapture', (e) => this.up(e));
@@ -102,16 +99,6 @@ const Controller = {
     return dy >= 0 ? 'down' : 'up';
   },
 
-  move(e) {
-    const touch = this.pointers.get(e.pointerId);
-    if (!touch || touch.button.kind !== 'gesture') return;
-    const direction = this.direction(e.clientX - touch.x, e.clientY - touch.y);
-    if (!direction) { this.showFeedback(touch.el, '↑ ↓ ← → 滑动后抬手'); return; }
-    const key = touch.button.gestures?.[direction];
-    const arrow = GestureDirections.find(item => item.name === direction).arrow;
-    this.showFeedback(touch.el, arrow + ' ' + (key ? KeyPicker.label(key) : '未绑定'));
-  },
-
   up(e) {
     const touch = this.pointers.get(e.pointerId);
     if (!touch) return;
@@ -130,15 +117,13 @@ const Controller = {
         if (generation !== this.generation || !touch.el.isConnected ||
             this.feedbackVersions.get(touch.el) !== touch.feedbackVersion) return;
         if (result.result === 'ACCEPTED') {
-          const arrow = GestureDirections.find(item => item.name === result.direction)?.arrow || '';
-          this.showFeedback(touch.el, arrow + ' ' + (result.label || KeyPicker.label(result.key)), true);
-        } else this.showFeedback(touch.el, result.result === 'ROLLOVER_LIMIT' ? '已达同时按键上限' : '该方向未触发');
+          this.showFeedback(touch.el, result.label || KeyPicker.label(result.key), true);
+        } else this.clearFeedback(touch.el);
         this.resetFeedbackLater(touch.el);
       }).catch(() => {
         if (generation !== this.generation || !touch.el.isConnected ||
             this.feedbackVersions.get(touch.el) !== touch.feedbackVersion) return;
-        this.showFeedback(touch.el, '手势发送失败');
-        this.resetFeedbackLater(touch.el);
+        this.clearFeedback(touch.el);
       });
       return;
     }
@@ -154,7 +139,7 @@ const Controller = {
   },
 
   clearFeedback(el) {
-    this.showFeedback(el, '↑ ↓ ← → 滑动后抬手');
+    this.showFeedback(el, '');
     el.classList.remove('tracking');
   },
 

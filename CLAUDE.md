@@ -85,7 +85,7 @@ adb logcat -s KeyPadHid AndroidRuntime
 
 ## 约定
 
-- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `17` / `1.3.1`）。
+- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `18` / `1.3.2`）。
 - `targetSdk` 有意保持 `34`（侧载原型）；未经边到边/大屏行为验证不要提升。
 - 无 `INTERNET` 权限，不使用 Node/npm；运行时依赖为 Kotlin 标准库 + Android 平台 API + `androidx.webkit`（WebView 桥），`junit:4.13.2` 仅用于测试。
 - 不记录输入内容（隐私）；日志只在 `KeyPadHid` 标签下输出状态/连接转换。
