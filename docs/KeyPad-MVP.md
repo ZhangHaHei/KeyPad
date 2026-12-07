@@ -35,7 +35,7 @@
 
 P0 为第一版必需功能；P1 为核心流程稳定后的体验增强。优先级划分是本次建议，可根据实际开发情况调整。
 
-排期与单项验收使用[开发功能清单](docs/FEATURES.md)。每个编号对应一项用户操作、通过条件和当前验证情况。
+排期与单项验收使用[开发功能清单](FEATURES.md)。每个编号对应一项用户操作、通过条件和当前验证情况。
 
 ### 2.1 页面
 
@@ -267,8 +267,11 @@ KeyPad/
 ├── gradlew.bat
 ├── settings.gradle.kts
 ├── build.gradle.kts
-├── build.bat
-├── install.bat
+├── scripts/
+│   ├── build.bat
+│   ├── install.bat
+│   ├── preview.bat
+│   └── dev-env.bat
 └── README.md
 ```
 

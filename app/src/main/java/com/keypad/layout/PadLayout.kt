@@ -71,7 +71,7 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
                 listOf(.36f,.15f,.28f,.18f), listOf(.05f,.36f,.28f,.18f), listOf(.36f,.36f,.28f,.18f),
                 listOf(.67f,.36f,.28f,.18f), listOf(.08f,.64f,.84f,.22f)
             )
-            val labels = listOf("↑","←","↓","→","SPACE")
+            val labels = listOf("↑","←","↓","→","Space")
             val names = listOf("ARROW_UP","ARROW_LEFT","ARROW_DOWN","ARROW_RIGHT","SPACE")
             return PadLayout(orientation, KeyCatalog.fiveKeys.keys.mapIndexed { i,id ->
                 PadKey(id,labels[i],names[i],p[i][0],p[i][1],p[i][2],p[i][3],
@@ -102,7 +102,7 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
                 listOf(.20f,.30f,.60f,.15f), listOf(.20f,.55f,.60f,.15f)
             )
             val ids = listOf("page_up","page_down")
-            val labels = listOf("上一页","下一页")
+            val labels = listOf("Page Up","Page Down")
             val keys = listOf("PAGE_UP","PAGE_DOWN")
             return PadLayout(orientation, ids.mapIndexed { i,id -> PadKey(id,labels[i],keys[i],p[i][0],p[i][1],p[i][2],p[i][3]) })
         }
