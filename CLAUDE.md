@@ -6,7 +6,7 @@
 
 KeyPad 把 Android 手机变成一块**离线蓝牙 HID 键盘**，向 Windows 电脑发送键盘及媒体报告，电脑无需接收端软件、无需网络。通过 `BluetoothHidDevice` 发送键盘 8 字节及 Consumer 1 字节报告。
 
-项目已完成 M1 WebView 迁移：单 Activity、本地 HTML/CSS/JS、受限 WebMessageListener 桥。包括普通键、手势区和相对滑条混放、自由布局编辑与布局管理。当前开发版本 1.4.0（versionCode 20）；媒体键主机验收待重新配对后完成。
+项目已完成 M1 WebView 迁移：单 Activity、本地 HTML/CSS/JS、受限 WebMessageListener 桥。包括普通键、手势区和相对滑条混放、自由布局编辑与布局管理。当前开发版本 1.4.0（versionCode 20）；媒体键和滑条主机主要验收已通过，升级描述符后需重新配对。
 
 界面文案和文档是**中文**；代码和注释是英文。`docs/KeyPad-MVP.md` 的 WebView + JS 桥接架构已落地（M1 完成）：前端在 `assets/web/`，原生侧通过桥暴露接口。
 
@@ -85,7 +85,7 @@ adb logcat -s KeyPadHid AndroidRuntime
 
 ## 约定
 
-- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `20` / `1.4.0`，开发版，主机验收待完成）。
+- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `20` / `1.4.0`，开发版，三步主要验收通过）。
 - `targetSdk` 有意保持 `34`（侧载原型）；未经边到边/大屏行为验证不要提升。
 - 无 `INTERNET` 权限，不使用 Node/npm；运行时依赖为 Kotlin 标准库 + Android 平台 API + `androidx.webkit`（WebView 桥），`junit:4.13.2` 仅用于测试。
 - 不记录输入内容（隐私）；日志只在 `KeyPadHid` 标签下输出状态/连接转换。
