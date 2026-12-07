@@ -1,10 +1,10 @@
 # KeyPad 本机开发环境清单
 
-> 统计日期：2026-12-05  
+> 工具清单统计日期为 2026-12-05，项目状态更新于 2026-12-07
 > 项目目录：`E:\Code\AiProject\KeyPad`  
 > 便携开发环境：`D:\Coding\KeyPadDev`
 
-本机已经具备 KeyPad 开发所需的 JDK 17、Android SDK 命令行工具、浏览器调试工具和 Windows 蓝牙硬件。工具链采用项目专用的便携配置，不修改原有的系统级 Java 8 环境。Android Gradle 工程已初始化，`build.bat` 可完成 APK 构建、JVM 单元测试与 Lint。
+本机已经具备 KeyPad 开发所需的 JDK 17、Android SDK 命令行工具、浏览器调试工具和 Windows 蓝牙硬件。工具链采用项目专用的便携配置，不修改原有的系统级 Java 8 环境。Android Gradle 工程已初始化，`scripts/build.bat` 可完成 APK 构建、JVM 单元测试与 Lint。
 
 ## 1. 主机环境
 
@@ -92,7 +92,7 @@ D:\Coding\KeyPadDev\tools\android-sdk\platform-tools\adb.exe
 
 ## 5. 当前项目状态
 
-单模块 Kotlin Android 工程已初始化，可通过 `build.bat` 构建。当前版本 `1.3.0`（`versionCode 16`）。
+单模块 Kotlin Android 工程已初始化，可通过 `scripts/build.bat` 构建。当前交付版本为 `1.3.1`（`versionCode 17`）。
 
 | 项目组成 | 当前状态 |
 |---|---|
@@ -100,9 +100,9 @@ D:\Coding\KeyPadDev\tools\android-sdk\platform-tools\adb.exe
 | `app` 模块 | 已存在（namespace `com.keypad`） |
 | Gradle Wrapper（`gradlew` / `gradlew.bat`） | 已锁定 8.13 |
 | `local.properties` | 已存在，`sdk.dir` 指向便携 SDK |
-| 构建/安装/预览脚本 | `build.bat`、`install.bat`、`preview.bat` 已就绪 |
+| 构建/安装/预览脚本 | `scripts/build.bat`、`scripts/install.bat`、`scripts/preview.bat` 已就绪 |
 | APK 构建 | 可执行，输出 `app/build/outputs/apk/debug/app-debug.apk` |
-| JVM 单元测试 | 43 项通过，0 失败 |
+| JVM 单元测试 | 最新已记录为 66 项通过，0 失败 |
 | Android Lint | 0 错误 |
 
 已锁定的工具链组合：
@@ -128,7 +128,7 @@ AGP 8.13 支持 JDK 17、Gradle 8.13 和最高 API 36.1，参见 [Android Gradle
 | Kotlin/JVM 编译环境 | 就绪 | JDK 17 已验证 |
 | Android SDK 编译资源 | 就绪 | API 36 与 Build Tools 已安装 |
 | ADB 命令 | 就绪 | 仅在便携会话中保证使用新版 |
-| Android APK 构建 | 就绪 | `build.bat` 通过 assembleDebug + testDebugUnitTest + lintDebug |
+| Android APK 构建 | 就绪 | `scripts/build.bat` 通过 assembleDebug + testDebugUnitTest + lintDebug |
 | USB 真机调试 | 已授权 | 小米 15（ADB 型号 24129PN74C），Android 17 / API 37 |
 | Bluetooth HID 真机验证 | 已验证 | HID 注册 READY；Windows 已连接并接收输入（0.3.0） |
 | Windows 蓝牙主机测试 | 基础条件就绪 | 电脑蓝牙适配器状态正常 |
@@ -167,14 +167,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat
 ```
 
-仓库根目录的 `build.bat`、`install.bat`、`preview.bat` 分别封装了构建、安装启动和本地预览的完整流程。
+仓库 `scripts/` 中的 `build.bat`、`install.bat`、`preview.bat` 分别封装了构建、安装启动和本地预览的完整流程。
 
-## 9. 下一步
+## 9. 后续验证
 
-M0 输入引擎、蓝牙注册/连接、原生五键控制器，以及布局编辑器核心（拖动、缩放、双方向保存）已落地。后续按 [docs/FEATURES.md](docs/FEATURES.md) 的编号推进：
+1. 本轮脚本迁移后的构建、安装与预览入口已验证，后续随脚本修改复查。
+2. 补充手势布局导入导出往返与实际震感验收。
+3. 扩展 Android 版本和厂商兼容性，按计划升级 targetSdk。
 
-1. M1：WebView 正式 UI、本地资源加载与安全的 WebMessageListener 桥接。
-2. M2：编辑器补充（按键库添加/删除/改键值 E09–E12）、布局管理（复制/重命名/删除 L03–L05）。
-3. M3：全屏体验、样式定制、Android 15+ 边到边适配、系统兼容性测试。
-
-产品范围、架构和验收要求以 [KeyPad-MVP.md](KeyPad-MVP.md) 为准；逐项进度见 [PROGRESS.md](PROGRESS.md) 与 [ACCEPTANCE.md](ACCEPTANCE.md)。
+产品范围、架构和验收要求见 [KeyPad-MVP.md](KeyPad-MVP.md)，逐项进度见 [PROGRESS.md](PROGRESS.md) 与 [ACCEPTANCE.md](ACCEPTANCE.md)。

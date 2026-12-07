@@ -10,3 +10,4 @@ if not exist "%JAVA_HOME%\bin\java.exe" (
   echo JDK 17 missing. Set KEYPAD_DEV_HOME to your portable toolchain directory.
   exit /b 1
 )
+exit /b 0
