@@ -4,6 +4,73 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PadLayoutTest {
+    private fun slider() = PadKey(
+        "level", "音量", "", .1f, .1f, .3f, .7f, kind = "relative_slider",
+        slider = RelativeSliderConfig(positive = "ARROW_UP", negative = "ARROW_DOWN", center = "ENTER")
+    )
+
+    @Test fun relativeSliderValidatesActionsAndFiniteBoundedStep() {
+        val valid = slider()
+        assertNull(PadLayout("portrait", listOf(valid)).validate())
+        val config = valid.slider!!
+        val invalid = listOf(
+            config.copy(positive = "NOT_A_KEY"), config.copy(negative = "NOT_A_KEY"),
+            config.copy(center = "NOT_A_KEY"), config.copy(step = Float.NaN),
+            config.copy(step = Float.POSITIVE_INFINITY), config.copy(step = 3.9f),
+            config.copy(step = 128.1f), config.copy(axis = "diagonal"), config.copy(icon = "custom.png")
+        )
+        invalid.forEach { assertNotNull(PadLayout("portrait", listOf(valid.copy(slider = it))).validate()) }
+        for (step in listOf(4f, 128f)) {
+            assertNull(PadLayout("portrait", listOf(valid.copy(slider = config.copy(step = step)))).validate())
+        }
+        assertNull(PadLayout("portrait", listOf(valid.copy(slider = RelativeSliderConfig()))).validate())
+    }
+
+    @Test fun elementKindsRejectForeignConfiguration() {
+        val valid = slider()
+        for (invalid in listOf(
+            valid.copy(slider = null),
+            valid.copy(key = "SPACE"),
+            valid.copy(gestures = mapOf("up" to "ENTER")),
+            gesture().copy(slider = RelativeSliderConfig()),
+            PadKey("space", "Space", "SPACE", .1f, .1f, .2f, .2f, slider = RelativeSliderConfig())
+        )) assertNotNull(PadLayout("portrait", listOf(invalid)).validate())
+        assertTrue(PadLayout.default("portrait").buttons.all { it.kind == "key" && it.slider == null })
+        assertNull(PadLayout.default("portrait").validate())
+    }
+
+    @Test fun slidersShareActionsAndMetadataButAllowIndependentAxisAndGeometry() {
+        val vertical = slider()
+        val horizontal = vertical.copy(x = .2f, y = .3f, width = .7f, height = .2f,
+            slider = vertical.slider!!.copy(axis = "horizontal"))
+        val portrait = PadLayout("portrait", listOf(vertical))
+        fun pair(other: PadKey) = mapOf("portrait" to portrait, "landscape" to PadLayout("landscape", listOf(other)))
+        assertNull(PadLayout.validateVariants(pair(horizontal)))
+        val config = horizontal.slider!!
+        for (other in listOf(
+            horizontal.copy(id = "different"), horizontal.copy(label = "Another"),
+            horizontal.copy(slider = config.copy(positive = "PAGE_UP")),
+            horizontal.copy(slider = config.copy(negative = "PAGE_DOWN")),
+            horizontal.copy(slider = config.copy(center = "")),
+            horizontal.copy(slider = config.copy(step = 32f)),
+            horizontal.copy(slider = config.copy(invert = true)),
+            horizontal.copy(slider = config.copy(haptic = true)),
+            horizontal.copy(slider = config.copy(icon = "volume"))
+        )) assertNotNull(PadLayout.validateVariants(pair(other)))
+        assertNotNull(PadLayout.validateVariants(mapOf("portrait" to portrait,
+            "landscape" to PadLayout.empty("landscape"))))
+    }
+
+    @Test fun sliderAndGestureBackgroundsCanOverlapKeysButOrdinaryKeysStillCannot() {
+        val level = slider()
+        val key = PadKey("space", "Space", "SPACE", .15f, .15f, .2f, .2f)
+        val mixed = PadLayout("portrait", listOf(level, key, gesture()))
+        assertNull(mixed.validate())
+        val duplicateKey = key.copy(id = "enter", key = "ENTER")
+        assertNotNull(mixed.copy(buttons = mixed.buttons + duplicateKey).validate())
+        assertEquals(setOf("space", "enter"), mixed.copy(buttons = mixed.buttons + duplicateKey).overlappingIds())
+    }
+
     private fun gesture(id: String = "pages") = PadKey(
         id, "翻页", "", .1f, .1f, .4f, .3f, kind = "gesture",
         gestures = mapOf("left" to "PAGE_DOWN", "right" to "PAGE_UP")

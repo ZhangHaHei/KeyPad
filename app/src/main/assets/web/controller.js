@@ -5,6 +5,7 @@ const Controller = {
   pointers: new Map(),
   feedbackTimers: new Map(),
   feedbackVersions: new WeakMap(),
+  sliderControls: new Set(),
 
   async enter() {
     const generation = ++this.generation;
@@ -26,6 +27,7 @@ const Controller = {
 
   suspend() {
     this.generation++;
+    this.destroySliderControls();
     this.sessionId = null;
     this.pointers.clear();
     this.clearGestureFeedback();
@@ -41,6 +43,7 @@ const Controller = {
   },
 
   render(buttons) {
+    this.destroySliderControls();
     this.pointers.clear();
     this.clearGestureFeedback();
     const pad = document.getElementById('pad');
@@ -55,7 +58,8 @@ const Controller = {
         feedback.className = 'gesture-feedback';
         feedback.setAttribute('aria-live', 'polite');
         el.append(feedback);
-      } else el.textContent = b.label;
+      } else if (b.kind === 'relative_slider') SliderView.render(el, b);
+      else el.textContent = b.label;
       el.dataset.id = b.id;
       el.style.left = (b.x * 100) + '%';
       el.style.top = (b.y * 100) + '%';
@@ -65,11 +69,100 @@ const Controller = {
       el.style.color = keyInk(b.color);
       el.style.borderRadius = (b.corner * 50) + '%';
       el.style.opacity = b.opacity;
-      el.addEventListener('pointerdown', (e) => this.down(e, b, el));
-      el.addEventListener('pointerup', (e) => this.up(e));
-      el.addEventListener('pointercancel', (e) => this.up(e));
-      el.addEventListener('lostpointercapture', (e) => this.up(e));
+      if (b.kind === 'relative_slider') this.attachSlider(el, b);
+      else {
+        el.addEventListener('pointerdown', (e) => this.down(e, b, el));
+        el.addEventListener('pointerup', (e) => this.up(e));
+        el.addEventListener('pointercancel', (e) => this.up(e));
+        el.addEventListener('lostpointercapture', (e) => this.up(e));
+      }
       pad.appendChild(el);
+    });
+  },
+
+  destroySliderControls() {
+    for (const destroy of this.sliderControls) destroy();
+    this.sliderControls.clear();
+  },
+
+  attachSlider(el, button) {
+    let active = null;
+    let epoch = 0;
+    let resetTimer = null;
+    const generation = this.generation;
+    const reset = () => {
+      clearTimeout(resetTimer);
+      resetTimer = null;
+      el.classList.remove('slider-triggered');
+      for (const zone of el.querySelectorAll('.slider-zone')) zone.classList.remove('slider-active');
+      el.querySelector('.slider-feedback').textContent = '';
+    };
+    const end = (cancelled = true) => {
+      if (!active) return;
+      const request = active;
+      active = null;
+      Bridge.call('sliderEnd', { ...request, cancelled }).catch(() => {});
+    };
+    const interaction = RelativeSliderInteraction({
+      axis: button.slider.axis, step: button.slider.step, invert: button.slider.invert,
+      onStep: (action, count) => {
+        if (!active || generation !== this.generation) return;
+        const operation = epoch;
+        Bridge.call('sliderStep', { ...active, action, count }).then(result => {
+          if (operation !== epoch || generation !== this.generation || !el.isConnected) return;
+          if (result.result === 'DISCONNECTED') {
+            interaction.stop(); end(); reset(); return;
+          }
+          if (!(result.accepted > 0)) return;
+          reset();
+          el.classList.add('slider-triggered');
+          for (const zone of el.querySelectorAll('.slider-zone')) {
+            zone.classList.toggle('slider-active', zone.dataset.action === action);
+          }
+          el.querySelector('.slider-feedback').textContent = result.label || KeyPicker.label(button.slider[action]);
+          resetTimer = setTimeout(() => { if (operation === epoch) reset(); }, 180);
+        }).catch(() => {
+          if (operation !== epoch || generation !== this.generation) return;
+          interaction.stop(); end(); reset();
+        });
+      },
+    });
+    el.addEventListener('pointerdown', event => {
+      if (active || this.sessionId == null || event.button !== 0) return;
+      const rect = el.getBoundingClientRect();
+      if (!interaction.pointerDown(event.pointerId, event.clientX, event.clientY, rect)) return;
+      event.preventDefault();
+      el.setPointerCapture(event.pointerId);
+      epoch++;
+      reset();
+      const operation = epoch;
+      const request = { sessionId: this.sessionId, controlId: button.id, pointerId: event.pointerId };
+      active = request;
+      Bridge.call('sliderBegin', request).then(result => {
+        if (operation !== epoch || generation !== this.generation) return;
+        if (result.result !== 'ACCEPTED') { interaction.stop(); end(); reset(); }
+      }).catch(() => {
+        if (operation !== epoch || generation !== this.generation) return;
+        interaction.stop(); end(); reset();
+      });
+    });
+    el.addEventListener('pointermove', event => interaction.pointerMove(event.pointerId, event.clientX, event.clientY));
+    const finish = event => {
+      if (!active || active.pointerId !== event.pointerId) return;
+      if (event.type === 'pointerup') interaction.pointerUp(event.pointerId, event.clientX, event.clientY);
+      else {
+        epoch++;
+        interaction.pointerCancel(event.pointerId);
+        reset();
+      }
+      end(event.type !== 'pointerup');
+    };
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(event, finish);
+    this.sliderControls.add(() => {
+      epoch++;
+      interaction.destroy();
+      end();
+      reset();
     });
   },
 

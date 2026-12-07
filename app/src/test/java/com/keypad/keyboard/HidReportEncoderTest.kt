@@ -21,5 +21,20 @@ class HidReportEncoderTest {
         assertEquals(0xE7, k["RIGHT_WIN"])
         assertEquals(k.size, k.values.toSet().size)
     }
-    @Test fun catalogFitsDescriptorRange() { KeyCatalog.usages.values.forEach { HidReportEncoder.encode(listOf(it)) } }
+    @Test fun catalogFitsDescriptorRange() {
+        KeyCatalog.usages.values.forEach {
+            if (KeyCatalog.isConsumer(it)) HidReportEncoder.encodeConsumer(listOf(it))
+            else HidReportEncoder.encode(listOf(it))
+        }
+    }
+    @Test fun consumerFieldsHaveSeparateIdAndIndependentBits() {
+        assertEquals(1, HidReportEncoder.REPORT_ID)
+        assertEquals(2, HidReportEncoder.CONSUMER_REPORT_ID)
+        assertEquals(0, HidReportEncoder.BOOT_REPORT_ID)
+        assertArrayEquals(byteArrayOf(0), HidReportEncoder.encodeConsumer(emptyList()))
+        assertArrayEquals(byteArrayOf(7), HidReportEncoder.encodeConsumer(KeyCatalog.consumerUsages))
+        assertArrayEquals(byteArrayOf(1), HidReportEncoder.encodeConsumer(listOf(KeyCatalog.usages.getValue("VOLUME_UP"))))
+        val ids = HidReportEncoder.descriptor.toList().zipWithNext().filter { (a, _) -> a.toInt() and 0xff == 0x85 }.map { it.second.toInt() }
+        assertEquals(listOf(1,2), ids)
+    }
 }

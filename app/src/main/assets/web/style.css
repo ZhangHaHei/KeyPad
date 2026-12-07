@@ -117,7 +117,7 @@ button.primary:active { background: #803e2a; }
   box-shadow: inset 0 1px 0 #ffffff52, inset 0 -4px 0 #00000026, 0 2px 3px #58452e32;
 }
 .edit-key.selected { outline: 3px solid #a3472c; outline-offset: -3px; }
-#pad .key:not(.gesture-zone), #editor-canvas .edit-key:not(.gesture-zone) { z-index: 1; }
+#pad .key:not(.gesture-zone):not(.relative-slider), #editor-canvas .edit-key:not(.gesture-zone):not(.relative-slider) { z-index: 1; }
 .gesture-zone {
   display: flex; flex-direction: column; justify-content: center; gap: 6px;
   outline: 2px dashed currentColor; outline-offset: -6px; padding: 10px; overflow: hidden;
@@ -130,6 +130,24 @@ button.primary:active { background: #803e2a; }
 .gesture-binding { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 8px; margin-block: 7px; }
 .gesture-binding > button { min-width: 0; overflow-wrap: anywhere; }
 #key-search { min-height: 44px; }
+.relative-slider {
+  display: flex; flex-direction: column; overflow: hidden; padding: 0;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.relative-slider.axis-horizontal { flex-direction: row; }
+.slider-zone {
+  flex: 0 0 30%; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center;
+  padding: 5px; text-align: center; font-size: clamp(12px,2.6vw,19px); pointer-events: none; overflow: hidden;
+}
+.slider-zone.slider-center { flex-basis: 40%; flex-direction: column; gap: 3px; border-block: 1px solid currentColor; }
+.axis-horizontal .slider-center { border-block: 0; border-inline: 1px solid currentColor; }
+.slider-icon { font-size: clamp(18px,4vw,29px); line-height: 1; }
+.slider-icon:empty { display: none; }
+.slider-feedback { position: absolute; inset: auto 3px 3px; font-size: 12px; text-align: center; pointer-events: none; }
+.slider-active { background: #ffffff35; box-shadow: inset 0 0 0 2px currentColor; }
+.slider-triggered { outline: 2px solid currentColor; outline-offset: -2px; }
+#slider-step { max-width: 88px; }
+#slider-settings select { max-width: 55%; }
 .edit-key-label { pointer-events: none; }
 .edit-key-handle { position: absolute; right: 0; bottom: 0; width: min(35%,32px); height: min(40%,32px); }
 .edit-key-handle::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; border-radius: 0 0 4px 0; }

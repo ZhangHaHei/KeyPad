@@ -6,8 +6,13 @@ import org.junit.Test
 class KeyboardEngineTest {
     private class Fake : HidTransport {
         val reports = mutableListOf<ByteArray>()
+        val consumerReports = mutableListOf<ByteArray>()
         var succeed = true
+        var consumerSucceed = true
+        var supportsConsumer = true
         override fun send(report: ByteArray): Boolean { reports.add(report.copyOf()); return succeed }
+        override fun sendConsumer(report: ByteArray): Boolean { consumerReports.add(report.copyOf()); return consumerSucceed }
+        override fun consumerSupported() = supportsConsumer
     }
     private val fake = Fake()
     private val engine = KeyboardEngine(fake)
@@ -108,6 +113,71 @@ class KeyboardEngineTest {
     }
     @Test fun newLayoutReleasesOldKeysBeforeOpening() {
         val s = start(); engine.down(s, 1, "right"); engine.openSession(mapOf("a" to 4)); keys()
+    }
+
+    @Test fun mediaAndKeyboardReportsReleaseIndependently() {
+        val s = start(KeyCatalog.usages)
+        assertTrue(fake.consumerReports.all { it.contentEquals(byteArrayOf(0)) })
+        engine.down(s, 1, "A")
+        engine.down(s, 2, "VOLUME_UP")
+        keys(4)
+        assertArrayEquals(byteArrayOf(1), engine.consumerReport)
+        engine.up(s, 2)
+        keys(4)
+        assertArrayEquals(byteArrayOf(0), engine.consumerReport)
+        engine.up(s, 1)
+        keys()
+    }
+
+    @Test fun mediaPulsePreservesHeldAliasAndOldTimerCannotReleaseRetrigger() {
+        val s = start(KeyCatalog.usages)
+        engine.down(s, 1, "MUTE")
+        val pulse = engine.beginPulse(s, "MUTE")
+        engine.up(s, pulse.pointer!!)
+        assertArrayEquals(byteArrayOf(4), engine.consumerReport)
+        engine.up(s, 1)
+        val first = engine.beginPulse(s, "VOLUME_DOWN")
+        val count = fake.consumerReports.size
+        val second = engine.beginPulse(s, "VOLUME_DOWN")
+        assertEquals(count + 2, fake.consumerReports.size)
+        engine.up(s, first.pointer!!)
+        assertArrayEquals(byteArrayOf(2), engine.consumerReport)
+        engine.up(s, second.pointer!!)
+        assertArrayEquals(byteArrayOf(0), engine.consumerReport)
+    }
+
+    @Test fun mediaDoesNotConsumeSixKeyboardSlotsAndReconnectStartsBothEmpty() {
+        val s = start(KeyCatalog.usages)
+        ('A'..'F').forEachIndexed { i, c -> engine.down(s, i, c.toString()) }
+        assertEquals(KeyboardEngine.Result.ACCEPTED, engine.down(s, 9, "VOLUME_UP"))
+        assertEquals(KeyboardEngine.Result.ROLLOVER_LIMIT, engine.down(s, 10, "G"))
+        engine.disconnected()
+        engine.connected()
+        keys()
+        assertArrayEquals(byteArrayOf(0), engine.consumerReport)
+        assertArrayEquals(byteArrayOf(0), fake.consumerReports.last())
+    }
+
+    @Test fun consumerSuppressionLeavesOrdinaryHeldKeyAndNoFailure() {
+        val s = start(KeyCatalog.usages)
+        engine.down(s, 1, "A")
+        engine.down(s, 2, "VOLUME_UP")
+        fake.supportsConsumer = false
+        engine.cancelConsumer()
+        keys(4)
+        assertArrayEquals(byteArrayOf(0), engine.consumerReport)
+        assertEquals(KeyboardEngine.Result.IGNORED, engine.beginPulse(s, "MUTE").result)
+        assertTrue(engine.connected)
+    }
+
+    @Test fun consumerTransportFailureInvalidatesWholeSession() {
+        val s = start(KeyCatalog.usages)
+        fake.consumerSucceed = false
+        assertEquals(KeyboardEngine.Result.DISCONNECTED, engine.down(s, 1, "VOLUME_UP"))
+        assertFalse(engine.connected)
+        assertNull(engine.session)
+        assertArrayEquals(ByteArray(8), engine.report)
+        assertArrayEquals(byteArrayOf(0), engine.consumerReport)
     }
 
     @Test fun gesturePulseReleasesOnlyItsOwnReference() {
