@@ -45,14 +45,14 @@ class LayoutRepository(context: Context) {
                 require(PadLayout.validateVariants(variants) == null) { PadLayout.validateVariants(variants) ?: "无效布局" }
                 entries.put(name, JSONObject(encode(variants)))
             }
-            return JSONObject().put("version", 3).put("selected", collection.selected).put("profiles", entries).toString()
+            return JSONObject().put("version", 4).put("selected", collection.selected).put("profiles", entries).toString()
         }
 
         fun decodeCollection(raw: String): LayoutCollection {
             val root = JSONObject(raw)
             return when (root.getInt("version")) {
                 1 -> LayoutCollection("默认五键", mapOf("默认五键" to decode(raw, validate = true)))
-                2, 3 -> {
+                2, 3, 4 -> {
                     val entries = root.getJSONObject("profiles")
                     val profiles = entries.keys().asSequence().associateWith { name ->
                         decode(entries.getJSONObject(name).toString(), validate = true)
@@ -65,27 +65,54 @@ class LayoutRepository(context: Context) {
             }
         }
 
-        fun encode(layouts: Map<String, PadLayout>): String = JSONObject().put("version",3).apply {
+        fun encode(layouts: Map<String, PadLayout>): String = JSONObject().put("version",4).apply {
             layouts.forEach { (orientation,layout) -> put(orientation, JSONArray().apply {
                 layout.buttons.forEach { b -> put(JSONObject().put("id",b.id).put("label",b.label).put("key",b.key)
                     .put("x",b.x.toDouble()).put("y",b.y.toDouble()).put("width",b.width.toDouble()).put("height",b.height.toDouble())
                     .put("color",b.color).put("corner",b.corner.toDouble()).put("opacity",b.opacity.toDouble())
-                    .put("kind", b.kind).put("gestures", JSONObject(b.gestures))) }
+                    .put("kind", b.kind).put("gestures", JSONObject(b.gestures)).apply {
+                        b.slider?.let { slider ->
+                            put("slider", JSONObject().put("positive", slider.positive).put("negative", slider.negative)
+                                .put("center", slider.center).put("step", slider.step.toDouble())
+                                .put("invert", slider.invert).put("haptic", slider.haptic)
+                                .put("icon", slider.icon).put("axis", slider.axis))
+                        }
+                    }) }
             }) }
         }.toString()
         fun decode(raw: String, validate: Boolean): Map<String, PadLayout> {
             require(raw.length < 64_000) { "布局文件过大" }
-            val root=JSONObject(raw); require(root.getInt("version") in setOf(1, 3)) { "不支持的布局版本" }
+            val root=JSONObject(raw); require(root.getInt("version") in setOf(1, 3, 4)) { "不支持的布局版本" }
             val variants = defaults().keys.associateWith { orientation ->
                 val a=root.getJSONArray(orientation)
                 PadLayout(orientation, (0 until a.length()).map { index ->
                     val b=a.getJSONObject(index)
                     val mapping = if (b.has("gestures")) b.getJSONObject("gestures") else JSONObject()
                     val gestures = mapping.keys().asSequence().associateWith { direction -> mapping.getString(direction) }
+                    val slider = if (!b.has("slider") || b.isNull("slider")) null else {
+                        val config = b.getJSONObject("slider")
+                        for (name in listOf("positive", "negative", "center", "icon", "axis")) {
+                            require(!config.has(name) || config.get(name) is String) { "滑条 $name 应为文字" }
+                        }
+                        for (name in listOf("invert", "haptic")) {
+                            require(!config.has(name) || config.get(name) is Boolean) { "滑条 $name 应为开关" }
+                        }
+                        require(!config.has("step") || config.get("step") is Number) { "滑条步长应为数值" }
+                        RelativeSliderConfig(
+                            positive = config.optString("positive", ""),
+                            negative = config.optString("negative", ""),
+                            center = config.optString("center", ""),
+                            step = config.optDouble("step", 16.0).toFloat(),
+                            invert = config.optBoolean("invert", false),
+                            haptic = config.optBoolean("haptic", false),
+                            icon = config.optString("icon", "adjust"),
+                            axis = config.optString("axis", "vertical")
+                        )
+                    }
                     PadKey(b.getString("id"),b.getString("label"),b.getString("key"),b.getDouble("x").toFloat(),
                         b.getDouble("y").toFloat(),b.getDouble("width").toFloat(),b.getDouble("height").toFloat(),
                         b.optString("color", "#223a49"), b.optDouble("corner", 0.2).toFloat(), b.optDouble("opacity", 1.0).toFloat(),
-                        b.optString("kind", "key"), gestures)
+                        b.optString("kind", "key"), gestures, slider)
                 })
             }
             if (validate) require(PadLayout.validateVariants(variants) == null) { PadLayout.validateVariants(variants) ?: "无效布局" }

@@ -3,10 +3,26 @@ package com.keypad.layout
 import com.keypad.keyboard.KeyCatalog
 import kotlin.math.round
 
+data class RelativeSliderConfig(
+    val positive: String = "", val negative: String = "", val center: String = "",
+    val step: Float = 16f, val invert: Boolean = false, val haptic: Boolean = false,
+    val icon: String = "adjust", val axis: String = "vertical"
+) {
+    fun validate(): String? {
+        if (listOf(positive, negative, center).any { it.isNotEmpty() && it !in KeyCatalog.usages })
+            return "滑条动作映射无效"
+        if (!step.isFinite() || step !in 4f..128f) return "滑条步长应为 4 至 128"
+        if (axis !in setOf("vertical", "horizontal")) return "滑条方向无效"
+        if (icon !in setOf("adjust", "volume", "scroll", "seek", "zoom", "choice")) return "滑条图标无效"
+        return null
+    }
+}
+
 data class PadKey(val id: String, val label: String, val key: String,
     val x: Float, val y: Float, val width: Float, val height: Float,
     val color: String = "#607254", val corner: Float = 0.2f, val opacity: Float = 1f,
-    val kind: String = "key", val gestures: Map<String, String> = emptyMap())
+    val kind: String = "key", val gestures: Map<String, String> = emptyMap(),
+    val slider: RelativeSliderConfig? = null)
 
 data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
     fun validate(): String? {
@@ -15,11 +31,15 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
         for (b in buttons) {
             if (b.id.isBlank() || b.id.length > 40) return "按键 ID 无效"
             when (b.kind) {
-                "key" -> if (KeyCatalog.usages[b.key] == null || b.gestures.isNotEmpty()) return "按键映射无效"
+                "key" -> if (KeyCatalog.usages[b.key] == null || b.gestures.isNotEmpty() || b.slider != null) return "按键映射无效"
                 "gesture" -> {
-                    if (b.key.isNotEmpty()) return "手势区应使用方向映射"
+                    if (b.key.isNotEmpty() || b.slider != null) return "手势区应使用方向映射"
                     if (b.gestures.keys.any { it !in gestureDirections } ||
                         b.gestures.values.any { it !in KeyCatalog.usages }) return "手势方向映射无效"
+                }
+                "relative_slider" -> {
+                    if (b.key.isNotEmpty() || b.gestures.isNotEmpty() || b.slider == null) return "滑条配置无效"
+                    b.slider.validate()?.let { return it }
                 }
                 else -> return "布局元素类型无效"
             }
@@ -36,7 +56,7 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
     fun overlappingIds(): Set<String> = buildSet {
         for (i in buttons.indices) for (j in i+1 until buttons.size) {
             val a=buttons[i]; val b=buttons[j]
-            if (a.kind == "gesture" || b.kind == "gesture") continue
+            if (a.kind != "key" || b.kind != "key") continue
             if (a.x < b.x+b.width-0.00001f && a.x+a.width > b.x+0.00001f &&
                 a.y < b.y+b.height-0.00001f && a.y+a.height > b.y+0.00001f) { add(a.id); add(b.id) }
         }
@@ -60,6 +80,10 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
                 .associate { it.id to (it.label to it.gestures) }
             if (gestureBindings(variants.getValue("portrait")) != gestureBindings(variants.getValue("landscape")))
                 return "横竖屏手势区名称或方向映射不一致"
+            fun sliderBindings(layout: PadLayout) = layout.buttons.filter { it.kind == "relative_slider" }
+                .associate { it.id to (it.label to it.slider?.copy(axis = "vertical")) }
+            if (sliderBindings(variants.getValue("portrait")) != sliderBindings(variants.getValue("landscape")))
+                return "横竖屏滑条名称或动作配置不一致"
             return null
         }
 

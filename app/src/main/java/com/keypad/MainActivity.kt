@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ResultReceiver
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.View
@@ -38,6 +39,7 @@ import com.keypad.layout.LayoutEditorState
 import com.keypad.layout.LayoutRepository
 import com.keypad.layout.PadKey
 import com.keypad.layout.PadLayout
+import com.keypad.layout.RelativeSliderConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -55,6 +57,10 @@ class MainActivity : Activity() {
     private var dragSnapshot: Map<String, PadLayout>? = null
     private var dragOrientation: String? = null
     private var controllerLayout: PadLayout? = null
+    private class SliderTouch(val token: Long, val pointer: Int, val pulses: MutableSet<Int> = mutableSetOf())
+    private val sliderTouches = mutableMapOf<String, SliderTouch>()
+    private val pendingSliderTouches = mutableSetOf<SliderTouch>()
+    private var lastSliderTrigger = -100L
     private val prefs by lazy { getSharedPreferences("keypad", MODE_PRIVATE) }
     private val vibrator by lazy { getSystemService(Vibrator::class.java) }
     private var keyVibrate = false
@@ -150,7 +156,12 @@ class MainActivity : Activity() {
                 .put("x", b.x.toDouble()).put("y", b.y.toDouble())
                 .put("width", b.width.toDouble()).put("height", b.height.toDouble())
                 .put("color", b.color).put("corner", b.corner.toDouble()).put("opacity", b.opacity.toDouble())
-                .put("kind", b.kind).put("gestures", JSONObject(b.gestures)))
+                .put("kind", b.kind).put("gestures", JSONObject(b.gestures)).apply {
+                    b.slider?.let { slider -> put("slider", JSONObject()
+                        .put("positive", slider.positive).put("negative", slider.negative).put("center", slider.center)
+                        .put("step", slider.step.toDouble()).put("invert", slider.invert).put("haptic", slider.haptic)
+                        .put("icon", slider.icon).put("axis", slider.axis)) }
+                })
         }
         return arr
     }
@@ -211,6 +222,8 @@ class MainActivity : Activity() {
                     else replyError(replyProxy, id, "震动设置保存失败，请重试")
                 }
                 "openController" -> {
+                    cancelSliderTouches()
+                    lastSliderTrigger = -100L
                     val direction = orientation()
                     val layout = layouts.current.getValue(direction)
                     if (layout.buttons.isEmpty()) {
@@ -219,12 +232,18 @@ class MainActivity : Activity() {
                         val mapping = mutableMapOf<String, Int>()
                         layout.buttons.forEach { button ->
                             if (button.kind == "key") mapping["key:${button.id}"] = KeyCatalog.usages.getValue(button.key)
-                            else button.gestures.forEach { (direction, key) ->
+                            else if (button.kind == "relative_slider") {
+                                val slider = requireNotNull(button.slider)
+                                mapOf("positive" to slider.positive, "negative" to slider.negative, "center" to slider.center)
+                                    .filterValues { it.isNotEmpty() }.forEach { (action, key) ->
+                                        mapping["slider:${button.id}:$action"] = KeyCatalog.usages.getValue(key)
+                                    }
+                            } else button.gestures.forEach { (direction, key) ->
                                 mapping["gesture:${button.id}:$direction"] = KeyCatalog.usages.getValue(key)
                             }
                         }
                         if (mapping.isEmpty()) {
-                            replyError(replyProxy, id, "请先绑定手势方向")
+                            replyError(replyProxy, id, "请先绑定按键、手势或滑条动作")
                             return
                         }
                         val token = connection.engine.openSession(mapping)
@@ -284,8 +303,74 @@ class MainActivity : Activity() {
                     }
                     replyOk(replyProxy, id, result)
                 }
-                "releaseAll" -> { connection.engine.releaseAll(); replyOk(replyProxy, id, JSONObject()) }
+                "releaseAll" -> { cancelSliderTouches(); connection.engine.releaseAll(); replyOk(replyProxy, id, JSONObject()) }
+                "sliderBegin" -> {
+                    val args = requireNotNull(payload)
+                    val token = args.getLong("sessionId")
+                    val controlId = args.getString("controlId")
+                    val pointer = args.getInt("pointerId")
+                    val result = sliderResult()
+                    if (!connection.engine.connected) result.put("result", "DISCONNECTED")
+                    else if (token == connection.engine.session && pointer >= 0 && controlId !in sliderTouches &&
+                        controllerLayout?.buttons?.any { it.id == controlId && it.kind == "relative_slider" } == true) {
+                        sliderTouches[controlId] = SliderTouch(token, pointer)
+                        result.put("result", "ACCEPTED")
+                    }
+                    replyOk(replyProxy, id, result)
+                }
+                "sliderStep" -> {
+                    val args = requireNotNull(payload)
+                    val result = sliderResult()
+                    val controlId = args.getString("controlId")
+                    val token = args.getLong("sessionId")
+                    val touch = sliderTouches[controlId]
+                    val count = args.getDouble("count")
+                    require(count.isFinite() && count >= 1)
+                    val action = args.getString("action")
+                    require(action in setOf("positive", "negative", "center"))
+                    if (!connection.engine.connected) result.put("result", "DISCONNECTED")
+                    else if (touch != null && touch.token == token && token == connection.engine.session && touch.pointer == args.getInt("pointerId")) {
+                        val config = controllerLayout?.buttons?.first { it.id == controlId }?.slider
+                        val key = when (action) {
+                            "positive" -> config?.positive
+                            "negative" -> config?.negative
+                            else -> config?.center
+                        }.orEmpty()
+                        val now = SystemClock.uptimeMillis()
+                        val usage = KeyCatalog.usages[key]
+                        if (usage != null && usage !in connection.engine.pressedUsages && now - lastSliderTrigger >= 100) {
+                            val pulse = connection.engine.beginPulse(token, "slider:$controlId:$action")
+                            result.put("result", pulse.result.name).put("label", KeyCatalog.displayLabel(key))
+                            pulse.pointer?.let { pointer ->
+                                lastSliderTrigger = now
+                                touch.pulses.add(pointer)
+                                pendingSliderTouches.add(touch)
+                                result.put("accepted", 1)
+                                backHandler.postDelayed({
+                                    if (touch.pulses.remove(pointer)) connection.engine.up(token, pointer)
+                                    if (touch.pulses.isEmpty()) pendingSliderTouches.remove(touch)
+                                }, 60)
+                                if (config?.haptic == true) vibrate()
+                            }
+                        }
+                    }
+                    replyOk(replyProxy, id, result)
+                }
+                "sliderEnd" -> {
+                    val args = requireNotNull(payload)
+                    val controlId = args.getString("controlId")
+                    val touch = sliderTouches[controlId]
+                    val result = sliderResult()
+                    if (touch != null && touch.token == args.getLong("sessionId") && touch.pointer == args.getInt("pointerId")) {
+                        sliderTouches.remove(controlId)
+                        // A normal lift ends recognition, while its emitted tap completes at 60 ms.
+                        if (args.optBoolean("cancelled", false)) releaseSliderTouch(touch)
+                        result.put("result", "ACCEPTED")
+                    }
+                    replyOk(replyProxy, id, result)
+                }
                 "closeController" -> {
+                    cancelSliderTouches()
                     controlling = false
                     inputSuspended = false
                     controllerLayout = null
@@ -296,6 +381,7 @@ class MainActivity : Activity() {
                 }
                 "editorLoad" -> {
                     if (!editing) {
+                        cancelSliderTouches()
                         controlling = false
                         inputSuspended = false
                         connection.engine.closeSession()
@@ -412,6 +498,62 @@ class MainActivity : Activity() {
                     }
                     replyOk(replyProxy, id, editorReply().put("selectedId", keyId))
                 }
+                "editorAddSlider" -> {
+                    require(dragSnapshot == null) { "请先结束拖动" }
+                    val preset = payload?.optString("preset", "volume") ?: "volume"
+                    val config = when (preset) {
+                        "volume" -> RelativeSliderConfig("VOLUME_UP", "VOLUME_DOWN", "MUTE", icon = "volume")
+                        "scroll" -> RelativeSliderConfig("ARROW_UP", "ARROW_DOWN", icon = "scroll")
+                        "seek" -> RelativeSliderConfig("ARROW_RIGHT", "ARROW_LEFT", "SPACE", icon = "seek", axis = "horizontal")
+                        "choice" -> RelativeSliderConfig("ARROW_RIGHT", "ARROW_LEFT", "ENTER", icon = "choice", axis = "horizontal")
+                        "zoom" -> RelativeSliderConfig(icon = "zoom")
+                        "custom" -> RelativeSliderConfig()
+                        else -> error("未知滑条预设")
+                    }
+                    var number = 1
+                    val used = drafts.values.flatMap { it.layout.buttons }.map { it.id }.toSet()
+                    while ("slider_$number" in used) number++
+                    val controlId = "slider_$number"
+                    val additions = drafts.mapValues { (_, state) ->
+                        val width = if (config.axis == "vertical") .18f else .60f
+                        val height = if (config.axis == "vertical") .60f else .18f
+                        val (x, y) = freeSpot(state.layout, width, height)
+                        val label = mapOf("volume" to "Volume", "scroll" to "Scroll", "seek" to "Seek",
+                            "choice" to "Choice", "zoom" to "Zoom", "custom" to "Relative Slider").getValue(preset)
+                        PadKey(controlId, label, "", x, y, width, height, kind = "relative_slider", slider = config)
+                    }
+                    changeEditor {
+                        additions.forEach { (direction, slider) -> drafts.getValue(direction).addKey(slider) }
+                        true
+                    }
+                    replyOk(replyProxy, id, editorReply().put("selectedId", controlId))
+                }
+                "editorSetSlider" -> {
+                    val args = requireNotNull(payload)
+                    val controlId = args.getString("id")
+                    require(drafts.values.all { state -> state.layout.buttons.any { it.id == controlId && it.kind == "relative_slider" } })
+                    val current = drafts.getValue(orientation()).layout.buttons.first { it.id == controlId }.slider!!
+                    val changed = current.copy(
+                        positive = args.optString("positive", current.positive),
+                        negative = args.optString("negative", current.negative),
+                        center = args.optString("center", current.center),
+                        step = args.optDouble("step", current.step.toDouble()).toFloat(),
+                        invert = args.optBoolean("invert", current.invert),
+                        haptic = args.optBoolean("haptic", current.haptic),
+                        icon = args.optString("icon", current.icon),
+                        axis = args.optString("axis", current.axis))
+                    require(changed.validate() == null) { changed.validate() ?: "滑条配置无效" }
+                    changeEditor {
+                        restoreEditor(editorSnapshot().mapValues { (direction, layout) ->
+                            layout.copy(buttons = layout.buttons.map { button ->
+                                if (button.id != controlId) button
+                                else button.copy(slider = changed.copy(axis = if (direction == orientation()) changed.axis else button.slider!!.axis))
+                            })
+                        })
+                        true
+                    }
+                    replyOk(replyProxy, id, editorReply())
+                }
                 "editorSetGesture" -> {
                     val args = requireNotNull(payload)
                     val keyId = args.getString("id")
@@ -435,7 +577,7 @@ class MainActivity : Activity() {
                 "editorRemove" -> {
                     val keyId = payload?.optString("id", "") ?: ""
                     val state = drafts.getValue(orientation())
-                    val region = state.layout.buttons.firstOrNull { it.id == keyId && it.kind == "gesture" }
+                    val region = state.layout.buttons.firstOrNull { it.id == keyId && it.kind != "key" }
                     val changed = changeEditor {
                         if (region == null) state.removeKey(keyId)
                         else {
@@ -465,7 +607,7 @@ class MainActivity : Activity() {
                     val state = drafts.getValue(orientation())
                     if (changeEditor {
                         val changed = state.setLabel(keyId, label)
-                        if (changed && state.layout.buttons.any { it.id == keyId && it.kind == "gesture" })
+                        if (changed && state.layout.buttons.any { it.id == keyId && it.kind != "key" })
                             drafts.values.forEach { it.setLabel(keyId, label) }
                         changed
                     }) replyOk(replyProxy, id, editorReply())
@@ -615,14 +757,15 @@ class MainActivity : Activity() {
         changeEditor {
             val direction = orientation()
             val baseline = layouts.current.getValue(direction)
-            val gestures = baseline.buttons.filter { it.kind == "gesture" }
+            val gestures = baseline.buttons.filter { it.kind != "key" }
             restoreEditor(editorSnapshot().mapValues { (other, current) ->
                 if (other == direction) baseline else {
                     val ordinary = current.buttons.filter { it.kind == "key" }
                     val regions = gestures.map { original ->
-                        val shape = current.buttons.firstOrNull { it.id == original.id && it.kind == "gesture" }
+                        val shape = current.buttons.firstOrNull { it.id == original.id && it.kind == original.kind }
                             ?: layouts.current.getValue(other).buttons.first { it.id == original.id }
-                        shape.copy(label = original.label, gestures = original.gestures)
+                        shape.copy(label = original.label, gestures = original.gestures,
+                            slider = original.slider?.copy(axis = shape.slider?.axis ?: "vertical"))
                     }
                     current.copy(buttons = ordinary + regions)
                 }
@@ -655,6 +798,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateStatus() {
+        if (!connection.engine.connected) cancelSliderTouches()
         maybeAutoReconnect()
         if (connection.state == ConnectionManager.State.CONNECTED) {
             val addr = connection.connectedAddress
@@ -724,6 +868,7 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        cancelSliderTouches()
         // WebView 的 JS 通过 resize 事件处理横竖屏切换。
         if (controlling) applyImmersive(true)
         webView?.requestApplyInsets()
@@ -850,10 +995,25 @@ class MainActivity : Activity() {
     }
 
     private fun suspendInput() {
+        cancelSliderTouches()
         if (!controlling || inputSuspended) return
         inputSuspended = true
         connection.engine.closeSession()
         webView?.evaluateJavascript("window.KeyPadNavigation?.onInputSuspended?.();", null)
+    }
+
+    private fun sliderResult() = JSONObject().put("result", "IGNORED").put("accepted", 0).put("label", "")
+
+    private fun releaseSliderTouch(touch: SliderTouch) {
+        touch.pulses.toList().forEach { connection.engine.up(touch.token, it) }
+        touch.pulses.clear()
+        pendingSliderTouches.remove(touch)
+    }
+
+    private fun cancelSliderTouches() {
+        (sliderTouches.values + pendingSliderTouches).toSet().forEach { releaseSliderTouch(it) }
+        sliderTouches.clear()
+        pendingSliderTouches.clear()
     }
 
     private fun resumeInput() {

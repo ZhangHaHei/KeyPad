@@ -29,6 +29,8 @@ class ConnectionManager(private val context: Context, private val changed: () ->
     private var revision = 0
     private val recovery = RegistrationRecovery()
     private var ledReport = byteArrayOf(0)
+    private var bootProtocol = false
+    private fun keyboardReportId() = if (bootProtocol) HidReportEncoder.BOOT_REPORT_ID else HidReportEncoder.REPORT_ID
     var state = State.DISABLED
         private set
     var detail = "点「启用蓝牙键盘」，然后选择要连接的电脑。"
@@ -129,7 +131,7 @@ class ConnectionManager(private val context: Context, private val changed: () ->
                                 proxy?.disconnect(device); return@guarded
                             }
                             if (host == device && engine.connected && state == State.CONNECTED) return@guarded
-                            host = device; ledReport = byteArrayOf(0)
+                            host = device; ledReport = byteArrayOf(0); bootProtocol = false
                             if (engine.connected()) set(State.CONNECTED, "已连接 ${device.name ?: device.address} · 空报告已发送")
                             else fail("连接建立，但初始空报告失败")
                         }
@@ -153,9 +155,10 @@ class ConnectionManager(private val context: Context, private val changed: () ->
                 if (!active() || device != host) return
                 guarded("回复 GET_REPORT 失败", Unit) {
                     val data = when {
-                        id.toInt() != 0 -> null
-                        type == BluetoothHidDevice.REPORT_TYPE_INPUT -> engine.report.copyOf()
-                        type == BluetoothHidDevice.REPORT_TYPE_OUTPUT -> ledReport.copyOf()
+                        type == BluetoothHidDevice.REPORT_TYPE_INPUT && id.toInt() == keyboardReportId() -> engine.report.copyOf()
+                        type == BluetoothHidDevice.REPORT_TYPE_INPUT && !bootProtocol &&
+                            id.toInt() == HidReportEncoder.CONSUMER_REPORT_ID -> engine.consumerReport.copyOf()
+                        type == BluetoothHidDevice.REPORT_TYPE_OUTPUT && id.toInt() == keyboardReportId() -> ledReport.copyOf()
                         else -> null
                     }
                     when {
@@ -168,21 +171,22 @@ class ConnectionManager(private val context: Context, private val changed: () ->
             override fun onSetReport(device: BluetoothDevice, type: Byte, id: Byte, data: ByteArray) {
                 if (!active() || device != host) return
                 guarded("处理 LED 输出失败", Unit) {
-                    if (type == BluetoothHidDevice.REPORT_TYPE_OUTPUT && id.toInt() == 0 && data.size == 1) {
+                    if (type == BluetoothHidDevice.REPORT_TYPE_OUTPUT && id.toInt() == keyboardReportId() && data.size == 1) {
                         ledReport = byteArrayOf((data[0].toInt() and 0x1F).toByte())
                         proxy?.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS)
                     } else proxy?.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_PARAM)
                 }
             }
             override fun onInterruptData(device: BluetoothDevice, reportId: Byte, data: ByteArray) {
-                if (active() && device == host && reportId.toInt() == 0 && data.size == 1)
+                if (active() && device == host && reportId.toInt() == keyboardReportId() && data.size == 1)
                     ledReport = byteArrayOf((data[0].toInt() and 0x1F).toByte())
             }
             override fun onSetProtocol(device: BluetoothDevice, protocol: Byte) {
                 if (!active() || device != host) return
-                // Both supported protocols share the no-ID boot-keyboard report format.
                 if (protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE || protocol == BluetoothHidDevice.PROTOCOL_REPORT_MODE) {
                     Log.i("KeyPadHid", "Protocol=$protocol")
+                    bootProtocol = protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE
+                    if (bootProtocol) engine.cancelConsumer()
                     engine.synchronize()
                 } else guarded("协议响应失败", Unit) { proxy?.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_PARAM); Unit }
             }
@@ -221,9 +225,16 @@ class ConnectionManager(private val context: Context, private val changed: () ->
         }
     }
     override fun send(report: ByteArray): Boolean {
+        return sendReport(keyboardReportId(), report)
+    }
+    override fun consumerSupported() = !bootProtocol
+    override fun sendConsumer(report: ByteArray): Boolean =
+        if (bootProtocol) true else sendReport(HidReportEncoder.CONSUMER_REPORT_ID, report)
+
+    private fun sendReport(reportId: Int, report: ByteArray): Boolean {
         val device = host ?: return false
         if (!registered || !hasPermission()) return false
-        return try { proxy?.sendReport(device, HidReportEncoder.REPORT_ID, report) == true }
+        return try { proxy?.sendReport(device, reportId, report) == true }
         catch (e: RuntimeException) { Log.e("KeyPadHid", "sendReport failed", e); false }
     }
     private fun timeout(expected: State, message: String, delayMillis: Long = 15_000) {

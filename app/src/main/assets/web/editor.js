@@ -38,6 +38,39 @@ const KeyPicker = {
   },
 };
 
+const SliderView = {
+  icons: { volume: '♫', scroll: '↕', seek: '↔', choice: '⇄', zoom: '⌕', adjust: '⇅' },
+  render(el, button) {
+    const slider = button.slider;
+    el.classList.add('relative-slider');
+    el.classList.toggle('axis-horizontal', slider.axis === 'horizontal');
+    const firstAction = slider.axis === 'horizontal' ? 'negative' : 'positive';
+    const lastAction = firstAction === 'positive' ? 'negative' : 'positive';
+    for (const original of [firstAction, 'center', lastAction]) {
+      const action = original === 'center' || !slider.invert ? original : original === 'positive' ? 'negative' : 'positive';
+      const zone = document.createElement('span');
+      zone.className = 'slider-zone slider-' + original;
+      zone.dataset.action = action;
+      if (original === 'center') {
+        const icon = document.createElement('span');
+        icon.className = 'slider-icon';
+        icon.textContent = this.icons[slider.icon] || '';
+        const name = document.createElement('span');
+        name.className = 'edit-key-label';
+        name.textContent = button.label;
+        zone.append(icon, name);
+      } else {
+        zone.textContent = slider[action] ? KeyPicker.label(slider[action]) : action === 'positive' ? '+' : '−';
+      }
+      el.appendChild(zone);
+    }
+    const feedback = document.createElement('small');
+    feedback.className = 'slider-feedback';
+    feedback.setAttribute('aria-live', 'polite');
+    el.appendChild(feedback);
+  },
+};
+
 const Editor = {
   buttons: [],
   snap: false,
@@ -93,10 +126,13 @@ const Editor = {
       el.style.color = keyInk(b.color);
       el.style.borderRadius = (b.corner * 50) + '%';
       el.style.opacity = b.opacity;
-      const label = document.createElement('span');
-      label.className = 'edit-key-label';
-      label.textContent = b.label;
-      el.appendChild(label);
+      if (b.kind === 'relative_slider') SliderView.render(el, b);
+      else {
+        const label = document.createElement('span');
+        label.className = 'edit-key-label';
+        label.textContent = b.label;
+        el.appendChild(label);
+      }
       if (b.kind === 'gesture') {
         const hint = document.createElement('small');
         hint.className = 'gesture-hint';
@@ -134,8 +170,8 @@ const Editor = {
     });
     const selected = Array.from(document.querySelectorAll('.edit-key')).some(el => el.dataset.id === this.selectedId);
     for (const button of document.querySelectorAll('#editor-fine button')) button.disabled = !selected;
-    const gesture = this.buttons.find(button => button.id === this.selectedId)?.kind === 'gesture';
-    document.getElementById('editor-setkey').textContent = gesture ? '手势映射' : '改键值';
+    const kind = this.buttons.find(button => button.id === this.selectedId)?.kind;
+    document.getElementById('editor-setkey').textContent = kind === 'gesture' ? '手势映射' : kind === 'relative_slider' ? '滑条设置' : '改键值';
   },
 
   down(e, el, id, mode) {
@@ -240,6 +276,78 @@ const Editor = {
     } catch (e) { this.setMsg(e.message); }
   },
 
+  pickSliderPreset() {
+    const list = document.getElementById('slider-preset-list');
+    list.replaceChildren();
+    document.getElementById('slider-preset-msg').textContent = '';
+    for (const [preset, name] of [['volume','音量'],['scroll','文档滚动'],['seek','视频进度'],['choice','选项切换'],['zoom','图片缩放'],['custom','自定义']]) {
+      const button = document.createElement('button');
+      button.textContent = name;
+      button.dataset.preset = preset;
+      button.addEventListener('click', async () => {
+        try {
+          const previous = new Set(this.buttons.map(control => control.id));
+          const result = await Bridge.call('editorAddSlider', { preset });
+          this.selectedId = result.buttons.find(control => !previous.has(control.id))?.id || null;
+          this.render(result.buttons);
+          Modal.close('slider-presets');
+          this.openSlider();
+        } catch (e) { document.getElementById('slider-preset-msg').textContent = e.message; }
+      });
+      list.appendChild(button);
+    }
+    Modal.open('slider-presets');
+  },
+
+  async openSlider() {
+    Modal.open('slider-settings');
+    document.getElementById('slider-settings-msg').textContent = '';
+    this.renderSliderSettings();
+    try { await KeyPicker.load(); this.renderSliderSettings(); }
+    catch (e) { document.getElementById('slider-settings-msg').textContent = e.message; }
+  },
+
+  renderSliderSettings() {
+    const control = this.buttons.find(button => button.id === this.selectedId);
+    if (!control?.slider) return;
+    document.getElementById('slider-settings-title').textContent = control.label + ' · 滑条设置';
+    const slider = control.slider;
+    document.getElementById('slider-axis').value = slider.axis;
+    document.getElementById('slider-step').value = slider.step;
+    document.getElementById('slider-invert').checked = slider.invert;
+    document.getElementById('slider-haptic').checked = slider.haptic;
+    document.getElementById('slider-icon').value = slider.icon;
+    const list = document.getElementById('slider-bindings');
+    list.replaceChildren();
+    for (const [action, label] of [['positive','正向'],['negative','负向'],['center','中心点击']]) {
+      const row = document.createElement('div');
+      row.className = 'gesture-binding';
+      const name = document.createElement('span');
+      name.textContent = label;
+      const bind = document.createElement('button');
+      bind.textContent = slider[action] ? KeyPicker.label(slider[action]) : '选择按键';
+      bind.dataset.sliderAction = action;
+      bind.addEventListener('click', () => KeyPicker.open(key => this.setSlider({ [action]: key })));
+      const clear = document.createElement('button');
+      clear.textContent = '清空';
+      clear.setAttribute('aria-label', '清空' + label + '映射');
+      clear.disabled = !slider[action];
+      clear.addEventListener('click', () => this.setSlider({ [action]: '' }));
+      row.append(name, bind, clear);
+      list.appendChild(row);
+    }
+  },
+
+  async setSlider(values) {
+    const message = document.getElementById('slider-settings-msg');
+    message.textContent = '';
+    try {
+      const result = await Bridge.call('editorSetSlider', { id: this.selectedId, ...values });
+      this.render(result.buttons);
+      this.renderSliderSettings();
+    } catch (e) { message.textContent = e.message; this.renderSliderSettings(); }
+  },
+
   async openGestures() {
     if (this.buttons.find(button => button.id === this.selectedId)?.kind !== 'gesture') return;
     Modal.open('gesture-mapping');
@@ -294,6 +402,7 @@ const Editor = {
   setKey() {
     if (!this.selectedId) { this.setMsg('请先点选一个按键'); return; }
     if (this.buttons.find(button => button.id === this.selectedId)?.kind === 'gesture') { this.openGestures(); return; }
+    if (this.buttons.find(button => button.id === this.selectedId)?.kind === 'relative_slider') { this.openSlider(); return; }
     this.pickKey(key => Bridge.call('editorSetKey', { id: this.selectedId, key })
       .then(r => this.render(r.buttons)).catch(e => this.setMsg(e.message)));
   },
@@ -373,6 +482,19 @@ document.querySelectorAll('#editor-fine button').forEach(button =>
 Editor.showStepLabels();
 document.getElementById('editor-add').addEventListener('click', () => Editor.addKey());
 document.getElementById('editor-add-gesture').addEventListener('click', () => Editor.addGesture());
+document.getElementById('editor-add-slider').addEventListener('click', () => Editor.pickSliderPreset());
+document.getElementById('slider-axis').addEventListener('change', event => Editor.setSlider({ axis: event.target.value }));
+document.getElementById('slider-invert').addEventListener('change', event => Editor.setSlider({ invert: event.target.checked }));
+document.getElementById('slider-haptic').addEventListener('change', event => Editor.setSlider({ haptic: event.target.checked }));
+document.getElementById('slider-icon').addEventListener('change', event => Editor.setSlider({ icon: event.target.value }));
+document.getElementById('slider-step-apply').addEventListener('click', () => {
+  const step = Number(document.getElementById('slider-step').value);
+  if (!Number.isFinite(step) || step < 4 || step > 128) {
+    document.getElementById('slider-settings-msg').textContent = '步长请输入 4 到 128 之间的数值';
+    return;
+  }
+  Editor.setSlider({ step });
+});
 document.getElementById('key-search').addEventListener('input', () => KeyPicker.render());
 document.getElementById('editor-delete').addEventListener('click', () => Editor.removeKey());
 document.getElementById('editor-setkey').addEventListener('click', () => Editor.setKey());

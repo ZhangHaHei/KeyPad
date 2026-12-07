@@ -1,6 +1,10 @@
 package com.keypad.keyboard
 
-fun interface HidTransport { fun send(report: ByteArray): Boolean }
+fun interface HidTransport {
+    fun send(report: ByteArray): Boolean
+    fun sendConsumer(report: ByteArray): Boolean = true
+    fun consumerSupported(): Boolean = true
+}
 
 /** The caller serializes every entry point. Android uses the main looper for UI and HID callbacks. */
 class KeyboardEngine(private val transport: HidTransport, private val onFailure: () -> Unit = {}) {
@@ -16,12 +20,14 @@ class KeyboardEngine(private val transport: HidTransport, private val onFailure:
         private set
     var report = ByteArray(8)
         private set
+    var consumerReport = ByteArray(1)
+        private set
     val pressedUsages: Set<Int> get() = pointers.values.toSet()
 
     fun connected(): Boolean {
         invalidate()
         connected = true
-        return transmit(ByteArray(8)) // Empty state MUST precede opening a new session.
+        return transmit(ByteArray(8)) && transmitConsumer(ByteArray(1))
     }
     fun disconnected() { connected = false; invalidate() }
     fun openSession(buttons: Map<String, Int>): Long? {
@@ -44,6 +50,7 @@ class KeyboardEngine(private val transport: HidTransport, private val onFailure:
         if (!connected) return Pulse(Result.DISCONNECTED)
         if (token != session) return Pulse(Result.IGNORED)
         val usage = mapping[button] ?: return Pulse(Result.INVALID_BUTTON)
+        if (KeyCatalog.isConsumer(usage) && !transport.consumerSupported()) return Pulse(Result.IGNORED)
         val previous = pointers.filter { (pointer, held) -> pointer < 0 && held == usage }.keys
         if (previous.isNotEmpty()) {
             previous.forEach { pointers.remove(it) }
@@ -57,6 +64,7 @@ class KeyboardEngine(private val transport: HidTransport, private val onFailure:
         if (!connected) return Result.DISCONNECTED
         if (token != session || pointers.containsKey(pointer)) return Result.IGNORED
         val usage = mapping[button] ?: return Result.INVALID_BUTTON
+        if (KeyCatalog.isConsumer(usage) && !transport.consumerSupported()) return Result.IGNORED
         val active = pressedUsages
         if (usage < 0xE0 && usage !in active && active.count { it < 0xE0 } >= 6) return Result.ROLLOVER_LIMIT
         pointers[pointer] = usage
@@ -69,15 +77,27 @@ class KeyboardEngine(private val transport: HidTransport, private val onFailure:
     }
     fun releaseAll() {
         pointers.clear()
-        if (connected) transmit(ByteArray(8)) else report = ByteArray(8)
+        if (connected) {
+            if (transmit(ByteArray(8))) transmitConsumer(ByteArray(1))
+        } else {
+            report = ByteArray(8)
+            consumerReport = ByteArray(1)
+        }
     }
-    fun synchronize(): Boolean = connected && transmit(report.copyOf())
+    fun synchronize(): Boolean = connected && transmit(report.copyOf()) && transmitConsumer(consumerReport.copyOf())
+    fun cancelConsumer() {
+        pointers.entries.removeAll { KeyCatalog.isConsumer(it.value) }
+        if (connected) publish() else consumerReport = ByteArray(1)
+    }
     private fun publish() {
         // Retain slot order while an existing usage remains held (including alias buttons).
-        val active = pressedUsages
+        val active = pressedUsages.filterNot { KeyCatalog.isConsumer(it) }.toSet()
         val held = report.drop(2).map { it.toInt() and 0xFF }.filter { it in active }
         val updated = HidReportEncoder.encode(held + active.filter { it !in held })
         if (!updated.contentEquals(report)) transmit(updated)
+        if (!connected) return
+        val consumer = HidReportEncoder.encodeConsumer(pressedUsages.filter { KeyCatalog.isConsumer(it) })
+        if (!consumer.contentEquals(consumerReport)) transmitConsumer(consumer)
     }
     private fun transmit(bytes: ByteArray): Boolean {
         report = bytes.copyOf()
@@ -86,6 +106,12 @@ class KeyboardEngine(private val transport: HidTransport, private val onFailure:
         return sent
     }
     private fun invalidate() {
-        pointers.clear(); mapping = emptyMap(); session = null; report = ByteArray(8)
+        pointers.clear(); mapping = emptyMap(); session = null; report = ByteArray(8); consumerReport = ByteArray(1)
+    }
+    private fun transmitConsumer(bytes: ByteArray): Boolean {
+        consumerReport = bytes.copyOf()
+        val sent = try { transport.sendConsumer(bytes.copyOf()) } catch (_: Exception) { false }
+        if (!sent) { disconnected(); onFailure() }
+        return sent
     }
 }

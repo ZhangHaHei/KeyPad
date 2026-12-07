@@ -127,6 +127,7 @@ async function refreshStatus() {
     connectionState = s.state;
     currentKeyCount = s.keyCount;
     const connected = s.state === 'CONNECTED';
+    if (!connected && !document.getElementById('controller').hidden) await Controller.exit();
     const label = stateLabels[s.state] || s.state;
     el.textContent = s.detail;
     document.getElementById('connection-label').textContent = label;
