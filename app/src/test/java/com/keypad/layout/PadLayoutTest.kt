@@ -14,9 +14,21 @@ class PadLayoutTest {
             gesture(), PadKey("space", "Space", "SPACE", .1f, .5f, .6f, .2f)
         ))
         assertNull(layout.validate())
-        assertNotNull(layout.copy(buttons = layout.buttons.map {
+        assertNull(layout.copy(buttons = layout.buttons.map {
             if (it.id == "space") it.copy(y = .2f) else it
         }).validate())
+    }
+
+    @Test fun lastElementCanBeDeletedAndUndone() {
+        for (element in listOf(gesture(), PadKey("a", "A", "A", .1f, .1f, .2f, .2f))) {
+            val original = PadLayout("portrait", listOf(element))
+            val editor = LayoutEditorState(original)
+            assertTrue(editor.removeKey(element.id))
+            assertTrue(editor.layout.buttons.isEmpty())
+            assertNull(editor.layout.validate())
+            editor.undo()
+            assertEquals(original, editor.layout)
+        }
     }
 
     @Test fun gestureRegionsRejectUnknownDirectionsUsagesAndOrdinaryKeyValues() {
@@ -223,10 +235,7 @@ class PadLayoutTest {
         state.undo()
         assertEquals(withA, state.layout)
     }
-    @Test fun removeKeyRefusesLastAndUnknownKey() {
-        val single = LayoutEditorState(PadLayout("portrait", listOf(PadKey("up", "↑", "ARROW_UP", .1f, .1f, .2f, .2f))))
-        assertFalse(single.removeKey("up"))
-        assertEquals(1, single.layout.buttons.size)
+    @Test fun removeUnknownKeyKeepsExistingLayout() {
         val five = LayoutEditorState(PadLayout.default("portrait"))
         assertFalse(five.removeKey("nonexistent"))
         assertEquals(5, five.layout.buttons.size)
