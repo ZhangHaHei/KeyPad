@@ -6,7 +6,7 @@
 
 KeyPad 把 Android 手机变成一块**离线蓝牙 HID 键盘**，向 Windows 电脑发送键盘及媒体报告，电脑无需接收端软件、无需网络。通过 `BluetoothHidDevice` 发送键盘 8 字节及 Consumer 1 字节报告。
 
-项目已完成 M1 WebView 迁移：单 Activity、本地 HTML/CSS/JS、受限 WebMessageListener 桥。包括普通键、手势区和相对滑条混放、自由布局编辑与布局管理。当前开发版本 1.4.0（versionCode 20）；媒体键和滑条主机主要验收已通过，升级描述符后需重新配对。
+项目已完成 M1 WebView 迁移：单 Activity、本地 HTML/CSS/JS、受限 WebMessageListener 桥。包括普通键、手势区和相对滑条混放、自由布局编辑与布局管理。当前开发版本 1.4.1（versionCode 21）；媒体键和滑条主机主要验收已通过，升级描述符后需重新配对。
 
 界面文案和文档是**中文**；代码和注释是英文。`docs/KeyPad-MVP.md` 的 WebView + JS 桥接架构已落地（M1 完成）：前端在 `assets/web/`，原生侧通过桥暴露接口。
 
@@ -51,7 +51,7 @@ adb logcat -s KeyPadHid AndroidRuntime
 - **`assets/web/`** —— 前端（HTML/CSS/JS）：`bridge.js`（桥）、`app.js`（主页/配对）、`controller.js`（控制器）、`editor.js`（编辑器）、`layouts.js`（布局管理）。
 - **`keyboard/`** —— 与 Android 解耦的输入核心（纯 Kotlin，可 JVM 单元测试）：
   - `KeyboardEngine` —— 单线程状态机，维护 `pointerId -> usageId` 映射、会话令牌、6KRO 上限、全部释放、重连语义，以及 `beginPulse` 手势短按。
-  - `HidReportEncoder` —— 纯函数，键盘 ID 1 / 8 字节、Consumer ID 2 / 1 字节；Boot 键盘 ID 0。
+  - `HidReportEncoder` —— 纯函数，键盘 ID 1 / 8 字节、Consumer ID 2 / 1 字节、鼠标 ID 3 / 4 字节（仅 Wheel）；Boot 键盘 ID 0。
   - `KeyCatalog` —— HID Usage ID 表以及 `fiveKeys` 映射。
 - **`bluetooth/`** —— Android HID Device Profile：
   - `ConnectionManager` —— 实现 `HidTransport`；驱动连接状态机、注册、`GET_REPORT`/`SET_REPORT`/`SET_PROTOCOL`/中断回调、超时和清理。
@@ -69,7 +69,7 @@ adb logcat -s KeyPadHid AndroidRuntime
 - **仅在状态变化时发报告。** 按住按键不重复发报告，按键重复由主机负责。`publish()` 只在编码后的报告发生变化时才重发。
 - **输入前先发空报告。** 连接/重连时 `KeyboardEngine.connected()` 在打开新会话前先发送全零报告；旧会话令牌被拒绝（`Result.IGNORED`），因此过期事件无法重新激活按键。
 - **6KRO。** 普通键最多 6 个，超出返回 `ROLLOVER_LIMIT` 并拒绝**新**触点（绝不静默丢弃仍按住的键）。修饰键（`0xE0–0xE7`）用独立的位图，不占槽位。
-- **HID 格式。** 键盘 ID 1：字节 0 修饰键位图，字节 1 保留，字节 2–7 为六个键的 Usage；LED 输出为 1 字节。Consumer ID 2 的 1 字节低三位分别表示音量增、减、静音。Boot 模式键盘 ID 0，媒体输入忽略。报告负载不含 ID。
+- **HID 格式。** 键盘 ID 1：字节 0 修饰键位图，字节 1 保留，字节 2–7 为六个键的 Usage；LED 输出为 1 字节。Consumer ID 2 的 1 字节低三位分别表示音量增、减、静音。鼠标 ID 3 的 4 字节依次为按钮、X、Y、Wheel，前三字节始终为零，仅滚轮每次触发发送相对位移。Boot 模式键盘 ID 0，媒体和滚轮输入忽略。报告负载不含 ID。
 - **布局存储（v4）。** five-key-layouts.json 保存 selected 和 profiles，每套包含 portrait/landscape。kind 为 key、gesture 或 relative_slider；滑条 slider 保存 positive/negative/center、step、invert、haptic、icon、axis。横竖屏分别保存几何与 axis，滑条名称及其他配置共用。普通键之间禁止重叠，手势区及滑条可叠放，普通键触摸优先，空布局可保存。兼容读取 v1/v2/v3。
 - **编辑与连接互斥。** 打开编辑器（或离开控制器）会关闭控制会话，因此编辑期间绝不发送输入。两个方向同时作为草稿保留；一次「保存」写入两个方向；旋转保留草稿和连接。
 
@@ -85,7 +85,7 @@ adb logcat -s KeyPadHid AndroidRuntime
 
 ## 约定
 
-- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `20` / `1.4.0`，开发版，三步主要验收通过）。
+- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `21` / `1.4.1`，开发版，三步主要验收通过）。
 - `targetSdk` 有意保持 `34`（侧载原型）；未经边到边/大屏行为验证不要提升。
 - 无 `INTERNET` 权限，不使用 Node/npm；运行时依赖为 Kotlin 标准库 + Android 平台 API + `androidx.webkit`（WebView 桥），`junit:4.13.2` 仅用于测试。
 - 不记录输入内容（隐私）；日志只在 `KeyPadHid` 标签下输出状态/连接转换。

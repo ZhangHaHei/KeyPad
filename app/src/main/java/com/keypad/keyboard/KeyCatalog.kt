@@ -4,6 +4,9 @@ object KeyCatalog {
     const val CONSUMER_TAG = 0x10000
     val consumerUsages = listOf(CONSUMER_TAG or 0xE9, CONSUMER_TAG or 0xEA, CONSUMER_TAG or 0xE2)
     fun isConsumer(usage: Int) = usage in consumerUsages
+    const val WHEEL_UP = 0x20001
+    const val WHEEL_DOWN = 0x20002
+    fun isWheel(usage: Int) = usage == WHEEL_UP || usage == WHEEL_DOWN
     val usages: Map<String, Int> = buildMap {
         ('A'..'Z').forEachIndexed { i, c -> put(c.toString(), 4 + i) }
         ('1'..'9').forEachIndexed { i, c -> put(c.toString(), 0x1E + i) }
@@ -24,11 +27,14 @@ object KeyCatalog {
         put("VOLUME_UP", consumerUsages[0])
         put("VOLUME_DOWN", consumerUsages[1])
         put("MUTE", consumerUsages[2])
+        put("WHEEL_UP", WHEEL_UP)
+        put("WHEEL_DOWN", WHEEL_DOWN)
     }
     val fiveKeys = linkedMapOf("up" to 0x52, "left" to 0x50, "down" to 0x51, "right" to 0x4F, "space" to 0x2C)
 
     private val labels = mapOf(
         "VOLUME_UP" to "Volume Up", "VOLUME_DOWN" to "Volume Down", "MUTE" to "Mute",
+        "WHEEL_UP" to "Wheel Up", "WHEEL_DOWN" to "Wheel Down",
         "ENTER" to "Enter", "ESC" to "Esc", "BACKSPACE" to "Backspace", "TAB" to "Tab", "SPACE" to "Space",
         "CAPS_LOCK" to "Caps Lock", "PRINT_SCREEN" to "PrtSc", "SCROLL_LOCK" to "Scroll Lock", "PAUSE" to "Pause",
         "INSERT" to "Insert", "HOME" to "Home", "PAGE_UP" to "Page Up", "DELETE" to "Delete", "END" to "End", "PAGE_DOWN" to "Page Down",

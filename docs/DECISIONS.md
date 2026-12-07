@@ -1,5 +1,9 @@
 # 实现决策
 
+## 文档滚轮（1.4.1）
+
+文档滑条发送标准相对鼠标滚轮事件，使用报告 ID 3，四字节为按钮、X、Y、Wheel；前三字节保持零。相同方向每一步都独立发送，释放、GET_REPORT、同步和重连只提供零位移，避免重放历史滚动；Boot 模式仅保留键盘。鼠标报告结构依据 [Linux HID 报告说明](https://kernel.org/doc/html/latest/hid/hidintro.html)，Android 发送负载不包含报告 ID，依据 [BluetoothHidDevice API](https://developer.android.com/reference/android/bluetooth/BluetoothHidDevice)。Windows 实测一格分别对应鼠标滚轮事件 +120 / -120。
+
 ## M0 先行
 
 `KeyPad-MVP.md` 第 11 节明确要求先验证目标手机 HID 能力，失败时不要投入完整 UI。本阶段采用平台 Activity + Button，避免 WebView 和桥接掩盖蓝牙问题。浏览器页面是独立交互预览/主机测试工具；M1 才把正式 Web UI 打包进 APK。
