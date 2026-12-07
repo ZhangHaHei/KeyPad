@@ -36,6 +36,7 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
     fun overlappingIds(): Set<String> = buildSet {
         for (i in buttons.indices) for (j in i+1 until buttons.size) {
             val a=buttons[i]; val b=buttons[j]
+            if (a.kind == "gesture" || b.kind == "gesture") continue
             if (a.x < b.x+b.width-0.00001f && a.x+a.width > b.x+0.00001f &&
                 a.y < b.y+b.height-0.00001f && a.y+a.height > b.y+0.00001f) { add(a.id); add(b.id) }
         }
@@ -168,7 +169,6 @@ class LayoutEditorState(initial: PadLayout) {
         return true
     }
     fun removeKey(id: String): Boolean {
-        if (layout.buttons.size <= 1) return false
         if (layout.buttons.none { it.id == id }) return false
         finishDrag(false)
         remember(layout)

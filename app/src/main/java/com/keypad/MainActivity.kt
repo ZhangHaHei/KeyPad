@@ -403,8 +403,7 @@ class MainActivity : Activity() {
                     val additions = drafts.mapValues { (direction, state) ->
                         val width = if (direction == "portrait") .30f else .26f
                         val height = if (direction == "portrait") .25f else .35f
-                        val spot = availableSpot(state.layout, width, height)
-                            ?: error("${if (direction == "portrait") "竖屏" else "横屏"}空间不足，请先缩小或移动现有按键")
+                        val spot = freeSpot(state.layout, width, height)
                         PadKey(keyId, "手势区 $number", "", spot.first, spot.second, width, height, kind = "gesture")
                     }
                     changeEditor {
@@ -440,14 +439,13 @@ class MainActivity : Activity() {
                     val changed = changeEditor {
                         if (region == null) state.removeKey(keyId)
                         else {
-                            require(drafts.values.all { it.layout.buttons.size > 1 }) { "每个方向至少保留一个按键或手势区" }
                             drafts.values.forEach { it.removeKey(keyId) }
                             true
                         }
                     }
                     if (changed) {
                         replyOk(replyProxy, id, editorReply())
-                    } else replyError(replyProxy, id, "删除失败（至少保留一个按键）")
+                    } else replyError(replyProxy, id, "未找到要删除的按键或手势区")
                 }
                 "editorSetKey" -> {
                     val keyId = payload?.optString("id", "") ?: ""

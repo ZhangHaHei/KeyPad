@@ -2,7 +2,7 @@
 
 把 Android 手机变成一块离线蓝牙键盘。靠在沙发上用手机翻页，或把方向键和 Space 摆到拇指附近，就能控制 Windows。电脑通过标准 Bluetooth HID 接收输入，手机与电脑通过蓝牙连接。
 
-当前开发版本为 **1.3.2**。适用于 Android 9 及以上、支持 HID Device Profile 的设备。已使用小米 15 / Android 17 与 Windows 11 验证主要输入流程；其他设备的兼容性仍需实测。
+当前开发版本为 **1.3.3**。适用于 Android 9 及以上、支持 HID Device Profile 的设备。已使用小米 15 / Android 17 与 Windows 11 验证主要输入流程；其他设备的兼容性仍需实测。
 
 ## 界面
 
@@ -73,3 +73,5 @@ gradle/    Gradle Wrapper
 - [实现决策](docs/DECISIONS.md)
 
 测试报告生成在 `app/build/reports/tests/testDebugUnitTest/index.html`，Lint 报告在 `app/build/reports/lint-results-debug.html`。使用便携环境中的 ADB 执行 `adb logcat -s KeyPadHid AndroidRuntime` 可读取连接与崩溃日志。
+
+手势区可以与按键叠放，重叠位置优先响应普通按键。编辑器允许删除全部元素并保存空白布局，之后可以重新添加按键或手势区。

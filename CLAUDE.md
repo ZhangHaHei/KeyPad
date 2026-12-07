@@ -70,7 +70,7 @@ adb logcat -s KeyPadHid AndroidRuntime
 - **输入前先发空报告。** 连接/重连时 `KeyboardEngine.connected()` 在打开新会话前先发送全零报告；旧会话令牌被拒绝（`Result.IGNORED`），因此过期事件无法重新激活按键。
 - **6KRO。** 普通键最多 6 个，超出返回 `ROLLOVER_LIMIT` 并拒绝**新**触点（绝不静默丢弃仍按住的键）。修饰键（`0xE0–0xE7`）用独立的位图，不占槽位。
 - **HID 格式。** 8 字节输入报告：字节 0 修饰键位图，字节 1 保留，字节 2–7 为六个键的 Usage。LED 输出为 1 字节。描述符、`sendReport`/`replyReport` 和编码器统一使用 Report ID 0。
-- **布局存储（v3）。** `five-key-layouts.json` = `{version:3, selected, profiles:{name -> {version:3, portrait, landscape}}}`。每个元素包含 `kind`（`key` 或 `gesture`）与 `gestures`。普通键的 `key` 在 `KeyCatalog.usages` 白名单内；手势区的 `key` 为空，`gestures` 按 up/down/left/right 存已绑定的合法键值。手势区名称及四向映射在横竖屏间共用，坐标和尺寸分别保存。校验 ID 唯一、归一化坐标、无重叠及外观合法性；空布局可编辑。兼容读取 v1 与 v2，v1 归入「默认五键」。
+- **布局存储（v3）。** `five-key-layouts.json` = `{version:3, selected, profiles:{name -> {version:3, portrait, landscape}}}`。每个元素包含 `kind`（`key` 或 `gesture`）与 `gestures`。普通键的 `key` 在 `KeyCatalog.usages` 白名单内；手势区的 `key` 为空，`gestures` 按 up/down/left/right 存已绑定的合法键值。手势区名称及四向映射在横竖屏间共用，坐标和尺寸分别保存。校验 ID 唯一、归一化坐标、普通键之间无重叠及外观合法性；手势区允许叠放，空布局可保存。兼容读取 v1 与 v2，v1 归入「默认五键」。
 - **编辑与连接互斥。** 打开编辑器（或离开控制器）会关闭控制会话，因此编辑期间绝不发送输入。两个方向同时作为草稿保留；一次「保存」写入两个方向；旋转保留草稿和连接。
 
 ## 文档索引
@@ -85,7 +85,7 @@ adb logcat -s KeyPadHid AndroidRuntime
 
 ## 约定
 
-- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `18` / `1.3.2`）。
+- 发布时在 `app/build.gradle.kts` 中同时提升 `versionCode` 和 `versionName`（当前 `19` / `1.3.3`）。
 - `targetSdk` 有意保持 `34`（侧载原型）；未经边到边/大屏行为验证不要提升。
 - 无 `INTERNET` 权限，不使用 Node/npm；运行时依赖为 Kotlin 标准库 + Android 平台 API + `androidx.webkit`（WebView 桥），`junit:4.13.2` 仅用于测试。
 - 不记录输入内容（隐私）；日志只在 `KeyPadHid` 标签下输出状态/连接转换。
