@@ -158,6 +158,8 @@ class ConnectionManager(private val context: Context, private val changed: () ->
                         type == BluetoothHidDevice.REPORT_TYPE_INPUT && id.toInt() == keyboardReportId() -> engine.report.copyOf()
                         type == BluetoothHidDevice.REPORT_TYPE_INPUT && !bootProtocol &&
                             id.toInt() == HidReportEncoder.CONSUMER_REPORT_ID -> engine.consumerReport.copyOf()
+                        type == BluetoothHidDevice.REPORT_TYPE_INPUT && !bootProtocol &&
+                            id.toInt() == HidReportEncoder.MOUSE_REPORT_ID -> HidReportEncoder.encodeWheel(0)
                         type == BluetoothHidDevice.REPORT_TYPE_OUTPUT && id.toInt() == keyboardReportId() -> ledReport.copyOf()
                         else -> null
                     }
@@ -186,7 +188,7 @@ class ConnectionManager(private val context: Context, private val changed: () ->
                 if (protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE || protocol == BluetoothHidDevice.PROTOCOL_REPORT_MODE) {
                     Log.i("KeyPadHid", "Protocol=$protocol")
                     bootProtocol = protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE
-                    if (bootProtocol) engine.cancelConsumer()
+                    if (bootProtocol) { engine.cancelConsumer(); engine.cancelWheel() }
                     engine.synchronize()
                 } else guarded("协议响应失败", Unit) { proxy?.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_PARAM); Unit }
             }
@@ -228,6 +230,9 @@ class ConnectionManager(private val context: Context, private val changed: () ->
         return sendReport(keyboardReportId(), report)
     }
     override fun consumerSupported() = !bootProtocol
+    override fun wheelSupported() = !bootProtocol
+    override fun sendMouse(report: ByteArray): Boolean =
+        if (bootProtocol) true else sendReport(HidReportEncoder.MOUSE_REPORT_ID, report)
     override fun sendConsumer(report: ByteArray): Boolean =
         if (bootProtocol) true else sendReport(HidReportEncoder.CONSUMER_REPORT_ID, report)
 

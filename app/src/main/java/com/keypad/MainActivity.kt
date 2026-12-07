@@ -503,7 +503,7 @@ class MainActivity : Activity() {
                     val preset = payload?.optString("preset", "volume") ?: "volume"
                     val config = when (preset) {
                         "volume" -> RelativeSliderConfig("VOLUME_UP", "VOLUME_DOWN", "MUTE", icon = "volume")
-                        "scroll" -> RelativeSliderConfig("ARROW_UP", "ARROW_DOWN", icon = "scroll")
+                        "scroll" -> RelativeSliderConfig("WHEEL_UP", "WHEEL_DOWN", icon = "scroll")
                         "seek" -> RelativeSliderConfig("ARROW_RIGHT", "ARROW_LEFT", "SPACE", icon = "seek", axis = "horizontal")
                         "choice" -> RelativeSliderConfig("ARROW_RIGHT", "ARROW_LEFT", "ENTER", icon = "choice", axis = "horizontal")
                         "zoom" -> RelativeSliderConfig(icon = "zoom")

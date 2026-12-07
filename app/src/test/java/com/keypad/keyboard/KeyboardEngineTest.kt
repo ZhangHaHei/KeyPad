@@ -7,12 +7,17 @@ class KeyboardEngineTest {
     private class Fake : HidTransport {
         val reports = mutableListOf<ByteArray>()
         val consumerReports = mutableListOf<ByteArray>()
+        val mouseReports = mutableListOf<ByteArray>()
         var succeed = true
         var consumerSucceed = true
         var supportsConsumer = true
+        var mouseSucceed = true
+        var supportsWheel = true
         override fun send(report: ByteArray): Boolean { reports.add(report.copyOf()); return succeed }
         override fun sendConsumer(report: ByteArray): Boolean { consumerReports.add(report.copyOf()); return consumerSucceed }
         override fun consumerSupported() = supportsConsumer
+        override fun sendMouse(report: ByteArray): Boolean { mouseReports.add(report.copyOf()); return mouseSucceed }
+        override fun wheelSupported() = supportsWheel
     }
     private val fake = Fake()
     private val engine = KeyboardEngine(fake)
@@ -190,6 +195,51 @@ class KeyboardEngineTest {
         keys(4)
         engine.up(s, 1)
         keys()
+    }
+
+    @Test fun wheelEventsNeverRepeatOnUpSynchronizeOrReconnect() {
+        val s = start(KeyCatalog.usages)
+        val count = fake.mouseReports.size
+        val first = engine.beginPulse(s, "WHEEL_UP")
+        assertEquals(KeyboardEngine.Result.ACCEPTED, first.result)
+        assertArrayEquals(byteArrayOf(0,0,0,1), fake.mouseReports.last())
+        engine.up(s, first.pointer!!)
+        assertEquals(count + 1, fake.mouseReports.size)
+        val second = engine.beginPulse(s, "WHEEL_UP")
+        assertEquals(count + 2, fake.mouseReports.size)
+        engine.up(s, second.pointer!!)
+        engine.beginPulse(s, "WHEEL_DOWN")
+        assertArrayEquals(byteArrayOf(0,0,0,-1), fake.mouseReports.last())
+        engine.synchronize()
+        engine.releaseAll()
+        engine.disconnected(); engine.connected()
+        assertTrue(fake.mouseReports.drop(count + 3).all { it.contentEquals(ByteArray(4)) })
+        assertEquals(KeyboardEngine.Result.IGNORED, engine.beginPulse(s, "WHEEL_DOWN").result)
+    }
+
+    @Test fun wheelDoesNotConsumeKeyboardSlotsOrReleaseHeldMedia() {
+        val s = start(KeyCatalog.usages)
+        ('A'..'F').forEachIndexed { i, c -> engine.down(s, i, c.toString()) }
+        engine.down(s, 7, "VOLUME_UP")
+        val pulse = engine.beginPulse(s, "WHEEL_DOWN")
+        assertEquals(KeyboardEngine.Result.ACCEPTED, pulse.result)
+        engine.up(s, pulse.pointer!!)
+        keys(4,5,6,7,8,9)
+        assertArrayEquals(byteArrayOf(1), engine.consumerReport)
+        assertEquals(KeyboardEngine.Result.ROLLOVER_LIMIT, engine.down(s, 8, "G"))
+    }
+
+    @Test fun wheelBootSuppressionAndSendFailureRespectSession() {
+        val s = start(KeyCatalog.usages)
+        engine.down(s, 1, "A")
+        fake.supportsWheel = false
+        val count = fake.mouseReports.size
+        assertEquals(KeyboardEngine.Result.IGNORED, engine.beginPulse(s, "WHEEL_UP").result)
+        assertEquals(count, fake.mouseReports.size)
+        keys(4)
+        fake.supportsWheel = true; fake.mouseSucceed = false
+        assertEquals(KeyboardEngine.Result.DISCONNECTED, engine.beginPulse(s, "WHEEL_UP").result)
+        assertNull(engine.session); assertTrue(engine.pressedUsages.isEmpty()); keys()
     }
 
     @Test fun gestureForHeldSameKeyNeverReleasesPhysicalFinger() {
