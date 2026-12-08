@@ -171,7 +171,7 @@ const Editor = {
       el.classList.toggle('selected', el.dataset.id === this.selectedId);
     });
     const selected = Array.from(document.querySelectorAll('.edit-key')).some(el => el.dataset.id === this.selectedId);
-    for (const button of document.querySelectorAll('#editor-fine button')) button.disabled = !selected;
+    for (const button of document.querySelectorAll('#editor-fine button[data-step]')) button.disabled = !selected;
     const kind = this.buttons.find(button => button.id === this.selectedId)?.kind;
     document.getElementById('editor-setkey').textContent = kind === 'gesture' ? '手势映射' : kind === 'relative_slider' ? '滑条设置' : '改键值';
   },
@@ -234,7 +234,7 @@ const Editor = {
     const size = document.getElementById('fine-mode').value === 'size';
     const labels = size ? ['宽−', '宽+', '高−', '高+'] : ['←', '→', '↑', '↓'];
     const names = size ? ['减小宽度', '增加宽度', '减小高度', '增加高度'] : ['左移', '右移', '上移', '下移'];
-    document.querySelectorAll('#editor-fine button').forEach((button, i) => {
+    document.querySelectorAll('#editor-fine button[data-step]').forEach((button, i) => {
       button.textContent = labels[i];
       button.setAttribute('aria-label', names[i] + ' 1%');
     });
@@ -502,7 +502,7 @@ document.getElementById('editor-undo').addEventListener('click', () => Editor.un
 document.getElementById('editor-reset').addEventListener('click', () => Editor.reset());
 document.getElementById('editor-grid').addEventListener('click', () => Editor.toggleGrid());
 document.getElementById('fine-mode').addEventListener('change', () => Editor.showStepLabels());
-document.querySelectorAll('#editor-fine button').forEach(button =>
+document.querySelectorAll('#editor-fine button[data-step]').forEach(button =>
   button.addEventListener('click', () => Editor.step(Number(button.dataset.step))));
 Editor.showStepLabels();
 document.getElementById('editor-add').addEventListener('click', () => Editor.addKey());
