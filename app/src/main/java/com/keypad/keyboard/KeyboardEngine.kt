@@ -63,6 +63,16 @@ class KeyboardEngine(private val transport: HidTransport, private val onFailure:
         val result = press(token, pointer, button)
         return Pulse(result, pointer.takeIf { result == Result.ACCEPTED })
     }
+    fun wheelSteps(token: Long, button: String, count: Int): Result {
+        require(count in 1..127)
+        if (!connected) return Result.DISCONNECTED
+        if (token != session) return Result.IGNORED
+        val usage = mapping[button] ?: return Result.INVALID_BUTTON
+        if (!KeyCatalog.isWheel(usage)) return Result.INVALID_BUTTON
+        if (!transport.wheelSupported()) return Result.IGNORED
+        val delta = if (usage == KeyCatalog.WHEEL_UP) count else -count
+        return if (transmitWheel(delta) && connected) Result.ACCEPTED else Result.DISCONNECTED
+    }
     private fun press(token: Long, pointer: Int, button: String): Result {
         if (!connected) return Result.DISCONNECTED
         if (token != session || pointers.containsKey(pointer)) return Result.IGNORED

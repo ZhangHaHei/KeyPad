@@ -6,6 +6,7 @@
 .soft-hardware button.primary { background: var(--sh-action-face); color: var(--sh-action-ink); border-color: var(--sh-action-edge); box-shadow: 0 3px 0 var(--sh-action-edge), inset 0 1px 0 #ffffff60; }
 .soft-hardware button.primary:active { box-shadow: inset 0 2px 3px #0002; }
 .soft-hardware button:active:not(:disabled) { background-color: var(--sh-action-face); }
+.soft-hardware .info-button:active:not(:disabled) { background: transparent; }
 .soft-hardware :is(#editor-grid[aria-pressed="true"],button.active,#layout-list button[aria-current="true"]) {
   background: var(--sh-action-face); color: var(--sh-action-ink); border-color: var(--sh-action-edge);
 }

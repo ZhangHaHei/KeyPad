@@ -1,5 +1,6 @@
 // 布局管理：列表/切换/新建/复制/重命名/删除/导入导出，通过桥操作原生 LayoutCollection。
 const Layouts = {
+  deleteTarget: null,
   async open() {
     document.getElementById('layout-msg').textContent = '';
     await this.refresh();
@@ -14,6 +15,7 @@ const Layouts = {
     const list = document.getElementById('layout-list');
     list.innerHTML = '';
     const r = await Bridge.call('listLayouts');
+    document.getElementById('layout-delete').disabled = r.layouts.length <= 1;
     r.layouts.forEach(name => {
       const b = document.createElement('button');
       b.textContent = name + (name === r.selected ? '（当前）' : '');
@@ -54,18 +56,39 @@ const Layouts = {
   },
 
   async remove() {
-    try { await Bridge.call('deleteLayout'); this.msg('已删除'); this.refresh(); refreshStatus(); }
+    try {
+      const r = await Bridge.call('listLayouts');
+      if (r.layouts.length <= 1) { this.msg('至少保留一个布局'); return; }
+      this.deleteTarget = r.selected;
+      document.getElementById('layout-delete-description').textContent = `要删除「${r.selected}」及其横竖屏布局吗？删除后无法撤销。`;
+      document.getElementById('layout-delete-msg').textContent = '';
+      Modal.open('layout-delete-confirm');
+    }
     catch (e) { this.msg(e.message); }
+  },
+
+  async confirmRemove() {
+    const button = document.getElementById('layout-delete-yes');
+    button.disabled = true;
+    try {
+      await Bridge.call('deleteLayout', { name: this.deleteTarget });
+      Modal.close('layout-delete-confirm');
+      this.deleteTarget = null;
+      this.msg('布局已删除');
+      await this.refresh();
+      refreshStatus();
+    } catch (e) { document.getElementById('layout-delete-msg').textContent = e.message; }
+    finally { button.disabled = false; }
   },
 
   async exportJson() {
-    try { const r = await Bridge.call('exportLayouts'); this.msg('已导出到 ' + r.path); }
-    catch (e) { this.msg(e.message); }
+    try { await Bridge.call('exportLayouts'); this.msg('布局已导出到选择的位置'); }
+    catch (e) { if (e.message !== '已取消文件选择') this.msg(e.message); }
   },
 
   async importJson() {
-    try { await Bridge.call('importLayouts'); this.msg('导入成功'); this.refresh(); refreshStatus(); }
-    catch (e) { this.msg(e.message); }
+    try { const r = await Bridge.call('importLayouts'); this.msg(`已导入 ${r.count} 套布局，新布局已切换为当前布局`); this.refresh(); refreshStatus(); }
+    catch (e) { if (e.message !== '已取消文件选择') this.msg(e.message); }
   },
 
   pickTemplate(callback) {
@@ -96,5 +119,7 @@ document.getElementById('layout-create').addEventListener('click', () => Layouts
 document.getElementById('layout-copy').addEventListener('click', () => Layouts.copy());
 document.getElementById('layout-rename').addEventListener('click', () => Layouts.rename());
 document.getElementById('layout-delete').addEventListener('click', () => Layouts.remove());
+document.getElementById('layout-delete-yes').addEventListener('click', () => Layouts.confirmRemove());
+document.getElementById('layout-delete-no').addEventListener('click', () => Modal.close('layout-delete-confirm'));
 document.getElementById('layout-export').addEventListener('click', () => Layouts.exportJson());
 document.getElementById('layout-import').addEventListener('click', () => Layouts.importJson());
