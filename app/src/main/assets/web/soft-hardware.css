@@ -1,9 +1,5 @@
 /* Visual-only surfaces; absolute layout boxes and pointer capture remain untouched. */
 .key-surface { display: grid; place-items: center; width: 100%; height: 100%; pointer-events: none; border-radius: inherit; }
-:root:not(.soft-hardware) :is(.key,.edit-key):not(.gesture-zone):not(.relative-slider)::before {
-  content: ''; position: absolute; inset: 0; border: 2px solid currentColor;
-  border-radius: inherit; opacity: .65; pointer-events: none;
-}
 .soft-hardware { --paper: var(--sh-background); --card: var(--sh-panel); --ink: var(--sh-text); --muted: var(--sh-muted); --line: var(--sh-key-edge); --soft: var(--sh-background); --clay: var(--sh-active); }
 .soft-hardware .layout-msg, .soft-hardware #editor-msg { color: var(--sh-text); }
 .soft-hardware #controller, .soft-hardware #pad, .soft-hardware #editor-canvas { background-color: var(--sh-background); }
@@ -20,9 +16,8 @@
 .soft-hardware :where(.key-surface,.edit-key:not(.gesture-zone):not(.relative-slider) > .edit-key-label) {
   position: absolute; inset: 0 0 5px; width: auto; height: auto; display: grid; place-items: center;
   border-radius: inherit; padding: 5px; background: var(--control-face, var(--sh-key-face)); color: var(--control-ink, var(--sh-key-ink));
-  border: 2px solid var(--control-ink, var(--sh-key-ink));
-  border-color: color-mix(in srgb, var(--control-ink, var(--sh-key-ink)) 64%, var(--control-edge, var(--sh-key-edge)));
-  box-shadow: inset 0 1px 0 #ffffff70, inset 0 -1px 1px #00000012;
+  border: 1px solid #ffffff99;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control-edge, var(--sh-key-edge)) 42%, transparent), inset 0 1px 2px #ffffff55;
   transition: transform 130ms ease-out, box-shadow 100ms; pointer-events: none;
 }
 .soft-hardware .key:not(.gesture-zone):not(.relative-slider) {
@@ -30,12 +25,12 @@
 }
 .soft-hardware .key .key-surface {
   inset: 0 0 6px;
-  box-shadow: 0 6px 0 var(--control-edge, var(--sh-key-edge)), 0 8px 10px #0001, inset 0 1px 2px #ffffff77;
+  box-shadow: 0 6px 0 var(--control-edge, var(--sh-key-edge)), 0 8px 10px #0001, inset 0 0 0 1px color-mix(in srgb, var(--control-edge, var(--sh-key-edge)) 42%, transparent), inset 0 1px 2px #ffffff55;
   transition: transform 100ms, box-shadow 100ms;
 }
 .soft-hardware .key.pressed .key-surface {
   transform: translateY(5px) scale(.98,.97);
-  box-shadow: 0 1px 0 var(--control-edge, var(--sh-key-edge)), inset 0 2px 5px #0002;
+  box-shadow: 0 1px 0 var(--control-edge, var(--sh-key-edge)), inset 0 0 0 1px color-mix(in srgb, var(--control-edge, var(--sh-key-edge)) 42%, transparent), inset 0 2px 5px #0002;
 }
 .soft-hardware .gesture-zone {
   background: radial-gradient(circle, var(--control-edge, var(--sh-gesture-rim)) .65px, transparent .85px) 0 0 / 12px 12px, var(--control-face, var(--sh-gesture-face)) !important;
