@@ -63,6 +63,7 @@ const ChoicePicker = {
     this.sync(select);
     const title = select.getAttribute('aria-label') || select.parentElement.querySelector('span')?.textContent || '选择';
     document.getElementById('choice-title').textContent = title;
+    document.getElementById('choice-sheet').classList.toggle('theme-choice', select.id === 'appearance-theme');
     const options = document.getElementById('choice-options');
     options.replaceChildren();
     options.classList.toggle('theme-options', select.id === 'appearance-theme');
