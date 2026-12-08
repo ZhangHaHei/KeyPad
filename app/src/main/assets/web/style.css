@@ -124,7 +124,9 @@ button.primary:active { background: #803e2a; }
 #editor-grid[aria-pressed="true"], button.active, #layout-list button[aria-current="true"] { background: #deead8; color: #354f38; border-color: #8a9a7e; }
 #editor-fine { order: -1; }
 #editor-fine select { flex: 0 1 135px; min-width: 112px; background: #eee6d8; }
-#editor-fine button { flex: 1; }
+#editor-fine .choice-trigger { flex: 0 1 135px; min-width: 112px; max-width: 45%; white-space: nowrap; }
+#editor-fine .choice-trigger::after { content: none; }
+#editor-fine button[data-step] { flex: 1; }
 #editor-msg, .layout-msg { color: #8a3927; font-size: 14px; overflow-wrap: anywhere; }
 #editor-msg:empty, .layout-msg:empty { display: none; }
 .edit-key, .key {
