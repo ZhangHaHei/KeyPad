@@ -1024,12 +1024,13 @@ class MainActivity : Activity() {
                     Color.parseColor(themes.getJSONObject("themes").getJSONObject(theme).getString("background"))
                 }.getOrDefault(Color.rgb(248, 243, 233))
             } else Color.rgb(248, 243, 233)
-            window.statusBarColor = color
-            window.navigationBarColor = color
+            // The WebView paints the background behind both system bars and landscape cutouts.
+            window.statusBarColor = if (Build.VERSION.SDK_INT >= 30) Color.TRANSPARENT else color
+            window.navigationBarColor = if (Build.VERSION.SDK_INT >= 30) Color.TRANSPARENT else color
             if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         }
         if (Build.VERSION.SDK_INT >= 30) {
-            window.setDecorFitsSystemWindows(!immersive)
+            window.setDecorFitsSystemWindows(false)
             decor.windowInsetsController?.let { controller ->
                 val appearance = if (darkBars) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                     WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
@@ -1046,18 +1047,32 @@ class MainActivity : Activity() {
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            else if (darkBars) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            else View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                (if (darkBars) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
         }
         webView?.requestApplyInsets()
     }
 
     private fun publishCutoutInsets(view: WebView, insets: WindowInsets?) {
-        val safe = insets?.displayCutout
+        val cutout = insets?.displayCutout
+        val edges = if (Build.VERSION.SDK_INT >= 30) {
+            val safe = insets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            intArrayOf(safe?.top ?: 0, safe?.right ?: 0, safe?.bottom ?: 0, safe?.left ?: 0)
+        } else {
+            @Suppress("DEPRECATION")
+            intArrayOf(
+                maxOf(cutout?.safeInsetTop ?: 0, insets?.systemWindowInsetTop ?: 0),
+                maxOf(cutout?.safeInsetRight ?: 0, insets?.systemWindowInsetRight ?: 0),
+                maxOf(cutout?.safeInsetBottom ?: 0, insets?.systemWindowInsetBottom ?: 0),
+                maxOf(cutout?.safeInsetLeft ?: 0, insets?.systemWindowInsetLeft ?: 0)
+            )
+        }
         val density = resources.displayMetrics.density
-        val top = (safe?.safeInsetTop ?: 0) / density
-        val right = (safe?.safeInsetRight ?: 0) / density
-        val bottom = (safe?.safeInsetBottom ?: 0) / density
-        val left = (safe?.safeInsetLeft ?: 0) / density
+        val top = edges[0] / density
+        val right = edges[1] / density
+        val bottom = edges[2] / density
+        val left = edges[3] / density
         view.evaluateJavascript("""
             (function() {
                 const style = document.documentElement.style;
