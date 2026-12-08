@@ -1,0 +1,66 @@
+// Optional visual layer. No layout, input mapping or HID state is stored here.
+const Appearance = {
+  themes: {}, settings: { enabled: true, themeId: 'cream', animationsEnabled: true },
+  readableInk(ink, face) {
+    const rgb = hex => [1,3,5].map(index => parseInt(hex.slice(index,index+2),16));
+    const luminance = hex => rgb(hex).reduce((sum, byte, index) => {
+      const value = byte / 255;
+      return sum + [.2126,.7152,.0722][index] * (value <= .04045 ? value / 12.92 : ((value+.055)/1.055)**2.4);
+    }, 0);
+    const ratio = text => (Math.max(luminance(text),luminance(face))+.05)/(Math.min(luminance(text),luminance(face))+.05);
+    if (ratio(ink) >= 4.5) return ink;
+    for (let fraction = .9; fraction >= 0; fraction -= .1) {
+      const darker = '#' + rgb(ink).map(byte => Math.round(byte*fraction).toString(16).padStart(2,'0')).join('');
+      if (ratio(darker) >= 4.5) return darker;
+    }
+    return luminance(face) > .179 ? '#000000' : '#ffffff';
+  },
+  async init() {
+    try {
+      const response = await fetch('soft-hardware-themes.json');
+      if (!response.ok) throw new Error('theme resource unavailable');
+      const data = await response.json();
+      for (const id of ['cream', 'candy', 'forest', 'ocean', 'lavender', 'graphite']) {
+        const theme = data.themes?.[id];
+        const required = ['background','panel','keyFace','keyEdge','keyInk','gestureFace','gestureRim','gestureInk','sliderFace','sliderEdge','sliderInk','active','trace','accent','accentEdge','accentInk','actionFace','actionEdge','actionInk','text','muted'];
+        if (theme && required.every(key => /^#[0-9a-f]{6}$/i.test(theme[key]))) {
+          this.themes[id] = Object.fromEntries(required.map(key => [key,theme[key]]));
+          this.themes[id].name = typeof theme.name === 'string' ? theme.name : id;
+        }
+      }
+      const picker = document.getElementById('appearance-theme');
+      picker.replaceChildren();
+      for (const [id, theme] of Object.entries(this.themes)) {
+        const option = document.createElement('option'); option.value = id; option.textContent = theme.name; picker.append(option);
+      }
+      this.apply((await Bridge.call('getSettings')).appearance);
+    } catch (_) { document.documentElement.classList.remove('soft-hardware'); }
+  },
+  apply(settings = this.settings) {
+    this.settings = { enabled: true, themeId: 'cream', animationsEnabled: true, ...settings };
+    const id = this.themes[this.settings.themeId] ? this.settings.themeId : 'cream';
+    const theme = this.themes[id];
+    const root = document.documentElement;
+    root.classList.toggle('soft-hardware', this.settings.enabled && !!theme);
+    root.classList.toggle('appearance-no-motion', !this.settings.animationsEnabled);
+    if (theme) for (const [key, value] of Object.entries(theme)) {
+      if (['name', 'en'].includes(key)) continue;
+      const color = key.endsWith('Ink') ? this.readableInk(value, key === 'accentInk' ? theme.accent : theme[key.replace('Ink','Face')]) : value;
+      root.style.setProperty('--sh-' + key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), color);
+    }
+    document.getElementById('appearance-enabled').checked = this.settings.enabled;
+    document.getElementById('appearance-motion').checked = this.settings.animationsEnabled;
+    document.getElementById('appearance-theme').value = id;
+  },
+  async change(values) {
+    const inputs = ['appearance-enabled', 'appearance-motion', 'appearance-theme'].map(id => document.getElementById(id));
+    inputs.forEach(input => { input.disabled = true; });
+    const message = document.getElementById('settings-msg'); message.textContent = '';
+    try { this.apply((await Bridge.call('setAppearance', values)).appearance); }
+    catch (error) { this.apply(); message.textContent = '保存失败：' + error.message; }
+    finally { inputs.forEach(input => { input.disabled = false; }); }
+  },
+};
+for (const [id, key] of [['appearance-enabled', 'enabled'], ['appearance-motion', 'animationsEnabled'], ['appearance-theme', 'themeId']]) {
+  document.getElementById(id).addEventListener('change', event => Appearance.change({ [key]: key === 'themeId' ? event.target.value : event.target.checked }));
+}

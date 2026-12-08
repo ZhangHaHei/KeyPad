@@ -59,7 +59,21 @@ const Controller = {
         feedback.setAttribute('aria-live', 'polite');
         el.append(feedback);
       } else if (b.kind === 'relative_slider') SliderView.render(el, b);
-      else el.textContent = b.label;
+      else {
+        const face = document.createElement('span');
+        face.className = 'key-surface';
+        face.textContent = b.label;
+        el.append(face);
+      }
+      if (b.kind === 'gesture') {
+        for (const name of ['touch-tail', 'touch-halo']) {
+          const mark = document.createElement('i'); mark.className = name;
+          mark.setAttribute('aria-hidden', 'true'); el.append(mark);
+        }
+        el.addEventListener('pointermove', event => {
+          if (this.pointers.has(event.pointerId)) this.trackTouch(el, event);
+        });
+      }
       el.dataset.id = b.id;
       el.style.left = (b.x * 100) + '%';
       el.style.top = (b.y * 100) + '%';
@@ -175,6 +189,7 @@ const Controller = {
     this.feedbackVersions.set(el, feedbackVersion);
     this.pointers.set(e.pointerId, { el, button, x: e.clientX, y: e.clientY, sessionId, feedbackVersion });
     if (button.kind === 'gesture') {
+      this.trackTouch(el, e);
       this.clearFeedback(el);
       el.classList.add('tracking');
       return;
@@ -210,6 +225,7 @@ const Controller = {
         if (generation !== this.generation || !touch.el.isConnected ||
             this.feedbackVersions.get(touch.el) !== touch.feedbackVersion) return;
         if (result.result === 'ACCEPTED') {
+          touch.el.dataset.directionSymbol = { up: '↑', down: '↓', left: '←', right: '→' }[this.direction(dx, dy)];
           this.showFeedback(touch.el, result.label || KeyPicker.label(result.key), true);
         } else this.clearFeedback(touch.el);
         this.resetFeedbackLater(touch.el);
@@ -232,8 +248,17 @@ const Controller = {
   },
 
   clearFeedback(el) {
+    delete el.dataset.directionSymbol;
     this.showFeedback(el, '');
     el.classList.remove('tracking');
+  },
+
+  trackTouch(el, event) {
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty('--tail-x', el.style.getPropertyValue('--touch-x') || (event.clientX - rect.left) + 'px');
+    el.style.setProperty('--tail-y', el.style.getPropertyValue('--touch-y') || (event.clientY - rect.top) + 'px');
+    el.style.setProperty('--touch-x', (event.clientX - rect.left) + 'px');
+    el.style.setProperty('--touch-y', (event.clientY - rect.top) + 'px');
   },
 
   resetFeedbackLater(el) {
