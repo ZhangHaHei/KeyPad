@@ -23,6 +23,71 @@ const Modal = {
   top() { return this.stack.at(-1)?.id; },
 };
 
+const ChoicePicker = {
+  init() {
+    for (const select of document.querySelectorAll('select')) {
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'choice-trigger';
+      trigger.setAttribute('aria-haspopup', 'dialog');
+      trigger.setAttribute('aria-label', select.getAttribute('aria-label') || select.parentElement.querySelector('span')?.textContent || '选择');
+      select.hidden = true;
+      select.after(trigger);
+      select.addEventListener('change', () => this.sync(select));
+      trigger.addEventListener('click', () => this.open(select));
+      this.sync(select);
+    }
+  },
+  sync(select) {
+    const trigger = select.nextElementSibling;
+    if (!trigger?.classList.contains('choice-trigger')) return;
+    trigger.textContent = select.selectedOptions[0]?.textContent || '选择主题';
+    trigger.disabled = select.disabled;
+  },
+  open(select) {
+    if (select.disabled) return;
+    this.sync(select);
+    const title = select.getAttribute('aria-label') || select.parentElement.querySelector('span')?.textContent || '选择';
+    document.getElementById('choice-title').textContent = title;
+    const options = document.getElementById('choice-options');
+    options.replaceChildren();
+    options.classList.toggle('theme-options', select.id === 'appearance-theme');
+    for (const option of select.options) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'choice-option';
+      button.setAttribute('aria-current', String(option.value === select.value));
+      if (select.id === 'appearance-theme') {
+        const theme = Appearance.themes[option.value];
+        if (theme) {
+          const preview = document.createElement('span');
+          preview.className = 'theme-preview';
+          preview.style.background = theme.background;
+          for (const color of [theme.keyFace, theme.gestureFace, theme.sliderFace]) {
+            const swatch = document.createElement('i');
+            swatch.style.background = color;
+            preview.append(swatch);
+          }
+          button.append(preview);
+        }
+      }
+      const name = document.createElement('span');
+      name.textContent = option.textContent;
+      button.append(name);
+      button.addEventListener('click', () => {
+        if (select.value !== option.value) {
+          select.value = option.value;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        this.sync(select);
+        Modal.close('choice-sheet');
+      });
+      options.append(button);
+    }
+    Modal.open('choice-sheet');
+  },
+};
+
 const Settings = {
   async open() {
     Modal.open('settings-sheet');
@@ -247,6 +312,7 @@ for (const modal of document.querySelectorAll('.modal')) {
   });
 }
 
+ChoicePicker.init();
 startPolling();
 refreshStatus();
 Appearance.init();

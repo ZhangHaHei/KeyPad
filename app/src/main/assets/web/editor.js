@@ -319,6 +319,8 @@ const Editor = {
     document.getElementById('slider-invert').checked = slider.invert;
     document.getElementById('slider-haptic').checked = slider.haptic;
     document.getElementById('slider-icon').value = slider.icon;
+    ChoicePicker.sync(document.getElementById('slider-axis'));
+    ChoicePicker.sync(document.getElementById('slider-icon'));
     const list = document.getElementById('slider-bindings');
     list.replaceChildren();
     for (const [action, label] of [['positive','正向'],['negative','负向'],['center','中心点击']]) {

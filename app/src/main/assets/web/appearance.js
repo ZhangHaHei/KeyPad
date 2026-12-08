@@ -52,14 +52,15 @@ const Appearance = {
     document.getElementById('appearance-enabled').checked = this.settings.enabled;
     document.getElementById('appearance-motion').checked = this.settings.animationsEnabled;
     document.getElementById('appearance-theme').value = id;
+    if (typeof ChoicePicker !== 'undefined') ChoicePicker.sync(document.getElementById('appearance-theme'));
   },
   async change(values) {
     const inputs = ['appearance-enabled', 'appearance-motion', 'appearance-theme'].map(id => document.getElementById(id));
-    inputs.forEach(input => { input.disabled = true; });
+    inputs.forEach(input => { input.disabled = true; if (input.tagName === 'SELECT') ChoicePicker.sync(input); });
     const message = document.getElementById('settings-msg'); message.textContent = '';
     try { this.apply((await Bridge.call('setAppearance', values)).appearance); }
     catch (error) { this.apply(); message.textContent = '保存失败：' + error.message; }
-    finally { inputs.forEach(input => { input.disabled = false; }); }
+    finally { inputs.forEach(input => { input.disabled = false; if (input.tagName === 'SELECT') ChoicePicker.sync(input); }); }
   },
 };
 for (const [id, key] of [['appearance-enabled', 'enabled'], ['appearance-motion', 'animationsEnabled'], ['appearance-theme', 'themeId']]) {
