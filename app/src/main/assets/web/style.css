@@ -255,7 +255,7 @@ button.danger { color: #8a3927; border-color: #b48473; }
 @media (orientation: landscape) {
   #home { padding-top: calc(10px + max(env(safe-area-inset-top),var(--native-safe-top,0px))); }
   #home .masthead { margin-bottom: 12px; }
-  #home main { gap: 14px; }
+  #home main { gap: 14px; align-items: stretch; }
   .desk-card { display: grid; grid-template-columns: minmax(0,48%) minmax(0,1fr); }
   .desk-art { height: 100%; aspect-ratio: auto; min-height: 0; }
   .desk-info { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 10px 12px; }
