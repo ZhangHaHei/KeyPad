@@ -36,6 +36,7 @@ const Settings = {
     for (const id of ['key-vibrate', 'gesture-vibrate']) document.getElementById(id).disabled = disabled;
   },
   render(settings) {
+    Appearance.apply(settings.appearance);
     document.getElementById('key-vibrate').checked = settings.keyVibrate;
     document.getElementById('gesture-vibrate').checked = settings.gestureVibrate;
   },
@@ -248,6 +249,7 @@ for (const modal of document.querySelectorAll('.modal')) {
 
 startPolling();
 refreshStatus();
+Appearance.init();
 
 // 横竖屏切换：重新加载当前视图（控制器重开会话，编辑器切换到对应方向的草稿）
 let currentOrientation = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';

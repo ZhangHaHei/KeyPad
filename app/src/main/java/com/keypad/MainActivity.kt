@@ -181,6 +181,17 @@ class MainActivity : Activity() {
                         .put("vibrate", keyVibrate).put("keyCount", layout.buttons.size).put("layoutName", layouts.selected))
                 }
                 "getSettings" -> replyOk(replyProxy, id, settingsJson())
+                "setAppearance" -> {
+                    val args = requireNotNull(payload)
+                    for (name in listOf("enabled", "animationsEnabled"))
+                        if (args.has(name)) require(args.get(name) is Boolean)
+                    val theme = args.optString("themeId", prefs.getString("appearance.themeId", "cream") ?: "cream")
+                    val safeTheme = theme.takeIf { it in setOf("cream", "candy", "forest", "ocean", "lavender", "graphite") } ?: "cream"
+                    val saved = prefs.edit().putString("appearance.themeId", safeTheme)
+                        .putBoolean("appearance.enabled", args.optBoolean("enabled", prefs.getBoolean("appearance.enabled", true)))
+                        .putBoolean("appearance.animationsEnabled", args.optBoolean("animationsEnabled", prefs.getBoolean("appearance.animationsEnabled", true))).commit()
+                    if (saved) replyOk(replyProxy, id, settingsJson()) else replyError(replyProxy, id, "外观保存失败，请重试")
+                }
                 "setSettings" -> {
                     val args = requireNotNull(payload)
                     for (name in listOf("keyVibrate", "gestureVibrate")) {
@@ -951,6 +962,10 @@ class MainActivity : Activity() {
     }
 
     private fun settingsJson() = JSONObject().put("keyVibrate", keyVibrate).put("gestureVibrate", gestureVibrate)
+        .put("appearance", JSONObject().put("enabled", prefs.getBoolean("appearance.enabled", true))
+            .put("themeId", prefs.getString("appearance.themeId", "cream")?.takeIf {
+                it in setOf("cream", "candy", "forest", "ocean", "lavender", "graphite") } ?: "cream")
+            .put("animationsEnabled", prefs.getBoolean("appearance.animationsEnabled", true)))
     private fun persistSettings(nextKeyVibrate: Boolean, nextGestureVibrate: Boolean): Boolean {
         val saved = prefs.edit().putBoolean("keyVibrate", nextKeyVibrate)
             .putBoolean("gestureVibrate", nextGestureVibrate).putBoolean("vibrate", nextKeyVibrate).commit()
