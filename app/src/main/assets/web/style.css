@@ -10,8 +10,12 @@
   --soft: #eee6d8;
   --side: clamp(16px, 4.5vw, 34px);
 }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-::selection { background: color-mix(in srgb, var(--clay) 30%, transparent); color: var(--ink); }
+* {
+  box-sizing: border-box; -webkit-tap-highlight-color: transparent;
+  user-select: none; -webkit-user-select: none;
+}
+input:not([role="switch"]) { user-select: text; -webkit-user-select: text; }
+input::selection { background: color-mix(in srgb, var(--clay) 30%, transparent); color: var(--ink); }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body {
@@ -23,7 +27,6 @@ button, select, input { font: inherit; }
 button, select {
   min-height: 44px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--card); color: var(--ink); padding: 8px 13px; cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 button:active:not(:disabled) { background-color: #e8ddce; }
 button:disabled { opacity: .52; cursor: default; }
@@ -41,7 +44,6 @@ button.primary:active { background: #803e2a; }
 #home .wordmark { flex-shrink: 0; }
 #open-settings { padding: 8px 11px; border-radius: 24px; font-size: 14px; }
 .setting-row { display: flex; align-items: center; justify-content: space-between; min-height: 52px; gap: 12px; }
-.setting-row { user-select: none; -webkit-user-select: none; }
 .setting-row input[role="switch"] {
   appearance: none; -webkit-appearance: none; flex: 0 0 46px; width: 46px; height: 28px;
   margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 999px;
