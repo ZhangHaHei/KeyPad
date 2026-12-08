@@ -317,6 +317,34 @@ startPolling();
 refreshStatus();
 Appearance.init();
 
+// Accept the same upward home gesture when it starts just above the system gesture bar.
+let homeSwipe = null;
+document.addEventListener('touchstart', event => {
+  if (event.touches.length !== 1 || document.getElementById('home').hidden || Modal.top()) {
+    homeSwipe = null;
+    return;
+  }
+  const touch = event.changedTouches[0];
+  if (touch.clientY >= window.innerHeight - 40)
+    homeSwipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
+}, { passive: true });
+document.addEventListener('touchmove', event => {
+  if (document.getElementById('home').hidden || Modal.top()) {
+    homeSwipe = null;
+    return;
+  }
+  if (!homeSwipe) return;
+  const touch = [...event.changedTouches].find(point => point.identifier === homeSwipe.id);
+  if (!touch) return;
+  if (Math.abs(touch.clientX - homeSwipe.x) > 60) { homeSwipe = null; return; }
+  if (homeSwipe.y - touch.clientY >= 80) {
+    homeSwipe = null;
+    Bridge.call('goHome').catch(() => {});
+  }
+}, { passive: true });
+for (const name of ['touchend', 'touchcancel'])
+  document.addEventListener(name, () => { homeSwipe = null; }, { passive: true });
+
 // 横竖屏切换：重新加载当前视图（控制器重开会话，编辑器切换到对应方向的草稿）
 let currentOrientation = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
 function handleOrientationChange() {
