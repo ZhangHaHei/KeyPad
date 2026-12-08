@@ -221,6 +221,7 @@ button.danger { color: #8a3927; border-color: #b48473; }
   width: min(100%,490px); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 9px;
   box-shadow: 0 12px 35px #50372033;
 }
+#connection-sheet .modal-box { width: min(100%,400px); }
 .modal-box > * { flex-shrink: 0; }
 .modal-box h3 { font: bold 23px/1.4 Georgia,serif; }
 .status { color: var(--muted); font-size: 14px; white-space: pre-line; }
