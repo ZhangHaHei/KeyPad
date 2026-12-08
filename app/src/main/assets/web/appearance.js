@@ -41,6 +41,7 @@ const Appearance = {
     const id = this.themes[this.settings.themeId] ? this.settings.themeId : 'cream';
     const theme = this.themes[id];
     const root = document.documentElement;
+    if (theme) root.style.setProperty('--sh-active-ink', this.readableInk(theme.trace, theme.active));
     root.classList.toggle('soft-hardware', this.settings.enabled && !!theme);
     root.classList.toggle('appearance-no-motion', !this.settings.animationsEnabled);
     if (theme) for (const [key, value] of Object.entries(theme)) {
