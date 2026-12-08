@@ -348,4 +348,16 @@ class PadLayoutTest {
         assertFalse(state.setStyle("up", "#4a6b52", 0.5f, 0f))
         assertEquals(PadLayout.default("portrait"), state.layout)
     }
+    @Test fun colorOverrideCanBeUndoneAndShapeChangePreservesColorSource() {
+        val state = LayoutEditorState(PadLayout.default("portrait"))
+        val original = state.layout
+        assertTrue(state.setStyle("up", "#a6593e", .2f, .7f, true))
+        assertTrue(state.layout.buttons.first { it.id == "up" }.customColor)
+        assertTrue(state.setStyle("up", "#a6593e", 1f, .7f))
+        assertTrue(state.layout.buttons.first { it.id == "up" }.customColor)
+        assertTrue(state.setStyle("up", "#a6593e", 1f, .7f, false))
+        assertFalse(state.layout.buttons.first { it.id == "up" }.customColor)
+        repeat(3) { state.undo() }
+        assertEquals(original, state.layout)
+    }
 }

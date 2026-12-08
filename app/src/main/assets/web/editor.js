@@ -78,12 +78,12 @@ const Editor = {
   drag: null,
   COLORS: ['#607254', '#a6593e', '#e8c79c', '#c5c6a0', '#d3a49b', '#857489', '#615147', '#223a49'],
 
-  async enter() {
+  async enter(preserveSelection = false) {
     try {
       if (this.drag) await this.finish(false);
       const r = await Bridge.call('editorLoad');
       this.orientation = r.orientation;
-      this.selectedId = null;
+      this.selectedId = preserveSelection && r.buttons.some(button => button.id === this.selectedId) ? this.selectedId : null;
       this.render(r.buttons);
       this.setMsg('');
       document.getElementById('home').hidden = true;
@@ -122,10 +122,8 @@ const Editor = {
       el.dataset.color = b.color;
       el.dataset.corner = b.corner;
       el.dataset.opacity = b.opacity;
-      el.style.background = b.color;
-      el.style.color = keyInk(b.color);
-      el.style.borderRadius = (b.corner * 50) + '%';
-      el.style.opacity = b.opacity;
+      el.dataset.customColor = String(!!b.customColor);
+      ControlStyle.apply(el, b);
       if (b.kind === 'relative_slider') SliderView.render(el, b);
       else {
         const label = document.createElement('span');
@@ -155,6 +153,10 @@ const Editor = {
       canvas.appendChild(el);
     });
     this.applySelection();
+    if (!document.getElementById('style-modal').hidden) {
+      if (this.currentKey()) this.refreshStyle();
+      else Modal.close('style-modal');
+    }
   },
 
   place(el) {
@@ -431,17 +433,30 @@ const Editor = {
       s.setAttribute('aria-label', '颜色 ' + c);
       s.addEventListener('click', () => {
         const current = this.currentKey();
-        if (current) this.setStyle(current.id, c, current.corner, current.opacity);
+        if (current) this.setStyle(current.id, c, current.corner, current.opacity, true);
       });
       swatches.appendChild(s);
     });
+    this.refreshStyle();
+    document.getElementById('style-msg').textContent = '';
+    Modal.open('style-modal');
+  },
+
+  refreshStyle() {
+    const key = this.currentKey();
+    if (!key) return;
+    document.getElementById('style-follow-theme').setAttribute('aria-pressed', String(!key.customColor));
+    document.querySelectorAll('#color-swatches button').forEach((button,index) => {
+      button.setAttribute('aria-pressed', String(key.customColor && this.COLORS[index].toLowerCase() === key.color.toLowerCase()));
+    });
     document.querySelectorAll('#shape-buttons button').forEach(b => {
-      b.classList.toggle('active', parseFloat(b.dataset.corner) === key.corner);
+      b.classList.toggle('active', Math.abs(parseFloat(b.dataset.corner) - key.corner) < .00001);
+      b.setAttribute('aria-pressed', String(b.classList.contains('active')));
     });
     document.querySelectorAll('#opacity-buttons button').forEach(b => {
-      b.classList.toggle('active', parseFloat(b.dataset.opacity) === key.opacity);
+      b.classList.toggle('active', Math.abs(parseFloat(b.dataset.opacity) - key.opacity) < .00001);
+      b.setAttribute('aria-pressed', String(b.classList.contains('active')));
     });
-    Modal.open('style-modal');
   },
 
   currentKey() {
@@ -452,13 +467,21 @@ const Editor = {
       color: el.dataset.color,
       corner: parseFloat(el.dataset.corner),
       opacity: parseFloat(el.dataset.opacity),
+      customColor: el.dataset.customColor === 'true',
     };
   },
 
-  setStyle(id, color, corner, opacity) {
-    Bridge.call('editorSetStyle', { id, color, corner, opacity })
-      .then(r => this.render(r.buttons))
-      .catch(e => this.setMsg(e.message));
+  async setStyle(id, color, corner, opacity, customColor = this.currentKey()?.customColor || false) {
+    const current = this.currentKey();
+    if (current && current.color === color && Math.abs(current.corner-corner)<.00001 && Math.abs(current.opacity-opacity)<.00001 && current.customColor===customColor) return;
+    const buttons = [...document.querySelectorAll('#style-modal button')];
+    buttons.forEach(button => { button.disabled = true; });
+    document.getElementById('style-msg').textContent = '';
+    try {
+      const result = await Bridge.call('editorSetStyle', { id, color, corner, opacity, customColor });
+      this.render(result.buttons);
+    } catch (error) { document.getElementById('style-msg').textContent = error.message; }
+    finally { buttons.forEach(button => { button.disabled = false; }); }
   },
 
   promptText(initial, callback) {
@@ -500,6 +523,10 @@ document.getElementById('editor-delete').addEventListener('click', () => Editor.
 document.getElementById('editor-setkey').addEventListener('click', () => Editor.setKey());
 document.getElementById('editor-setlabel').addEventListener('click', () => Editor.setLabel());
 document.getElementById('editor-style').addEventListener('click', () => Editor.openStyle());
+document.getElementById('style-follow-theme').addEventListener('click', () => {
+  const key = Editor.currentKey();
+  if (key) Editor.setStyle(key.id, key.color, key.corner, key.opacity, false);
+});
 document.querySelectorAll('#shape-buttons button').forEach(b => {
   b.addEventListener('click', () => {
     const key = Editor.currentKey();

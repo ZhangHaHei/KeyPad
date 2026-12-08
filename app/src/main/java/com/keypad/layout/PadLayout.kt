@@ -22,7 +22,7 @@ data class PadKey(val id: String, val label: String, val key: String,
     val x: Float, val y: Float, val width: Float, val height: Float,
     val color: String = "#607254", val corner: Float = 0.2f, val opacity: Float = 1f,
     val kind: String = "key", val gestures: Map<String, String> = emptyMap(),
-    val slider: RelativeSliderConfig? = null)
+    val slider: RelativeSliderConfig? = null, val customColor: Boolean = false)
 
 data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
     fun validate(): String? {
@@ -230,16 +230,17 @@ class LayoutEditorState(initial: PadLayout) {
         layout = layout.copy(buttons = layout.buttons.map { if (it.id == id) it.copy(label = label) else it })
         return true
     }
-    fun setStyle(id: String, color: String, corner: Float, opacity: Float): Boolean {
+    fun setStyle(id: String, color: String, corner: Float, opacity: Float, customColor: Boolean? = null): Boolean {
         if (!color.matches(Regex("^#[0-9a-fA-F]{6}$"))) return false
         if (!corner.isFinite() || corner < 0f || corner > 1f) return false
         if (!opacity.isFinite() || opacity < 0.1f || opacity > 1f) return false
         val current = layout.buttons.firstOrNull { it.id == id } ?: return false
-        if (current.color == color && current.corner == corner && current.opacity == opacity) return false
+        val overrideColor = customColor ?: current.customColor
+        if (current.color == color && current.corner == corner && current.opacity == opacity && current.customColor == overrideColor) return false
         finishDrag(false)
         remember(layout)
         layout = layout.copy(buttons = layout.buttons.map {
-            if (it.id == id) it.copy(color = color, corner = corner, opacity = opacity) else it
+            if (it.id == id) it.copy(color = color, corner = corner, opacity = opacity, customColor = overrideColor) else it
         })
         return true
     }

@@ -55,7 +55,7 @@
       <label class="setting-row"><span>柔性硬件外观</span><input id="appearance-enabled" type="checkbox" role="switch"></label>
       <label class="setting-row"><span>主题</span><select id="appearance-theme" aria-label="主题"></select></label>
       <label class="setting-row"><span>柔和动效</span><input id="appearance-motion" type="checkbox" role="switch"></label>
-      <p class="status">启用时使用统一主题配色；关闭后恢复布局原有颜色。动效同时遵循系统减少动态效果设置。</p>
+      <p class="status">手动选色优先，其他控件跟随主题；关闭后恢复布局原有颜色。动效遵循系统减少动态效果设置。</p>
       <h4>触觉反馈</h4>
       <label class="setting-row"><span>普通按键震动</span><input id="key-vibrate" type="checkbox" role="switch"></label>
       <label class="setting-row"><span>滑动手势震动</span><input id="gesture-vibrate" type="checkbox" role="switch"></label>
@@ -198,16 +198,18 @@
   <div id="style-modal" class="modal" hidden>
     <div class="modal-box">
       <h3>按键外观</h3>
+      <p class="status">修改立即预览，保存布局后保留。横竖屏的外观分别设置。</p>
       <div class="style-section">
         <label>颜色</label>
         <div id="color-swatches" class="color-swatches"></div>
+        <button id="style-follow-theme" aria-pressed="false">跟随主题</button>
       </div>
       <div class="style-section">
         <label>形状</label>
         <div class="row" id="shape-buttons">
-          <button data-corner="0">方形</button>
+          <button data-corner="0">直角</button>
           <button data-corner="0.2">圆角</button>
-          <button data-corner="1">圆形</button>
+          <button data-corner="1">胶囊</button>
         </div>
       </div>
       <div class="style-section">
@@ -218,6 +220,7 @@
           <button data-opacity="0.4">40%</button>
         </div>
       </div>
+      <p id="style-msg" class="layout-msg" role="status"></p>
     </div>
   </div>
 

@@ -64,3 +64,18 @@ const Appearance = {
 for (const [id, key] of [['appearance-enabled', 'enabled'], ['appearance-motion', 'animationsEnabled'], ['appearance-theme', 'themeId']]) {
   document.getElementById(id).addEventListener('change', event => Appearance.change({ [key]: key === 'themeId' ? event.target.value : event.target.checked }));
 }
+
+const ControlStyle = {
+  apply(el, button) {
+    // One physical radius for both axes prevents elliptical corners on long controls.
+    el.style.borderRadius = button.corner >= 1 ? '9999px' : (button.corner * 80) + 'px';
+    el.style.background = button.color;
+    el.style.color = keyInk(button.color);
+    el.style.opacity = button.opacity;
+    if (button.customColor) {
+      el.style.setProperty('--control-face', button.color);
+      el.style.setProperty('--control-ink', Appearance.readableInk(keyInk(button.color), button.color));
+      el.style.setProperty('--control-edge', '#' + [1,3,5].map(index => Math.round(parseInt(button.color.slice(index,index+2),16)*.72).toString(16).padStart(2,'0')).join(''));
+    }
+  },
+};

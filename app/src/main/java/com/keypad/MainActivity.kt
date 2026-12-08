@@ -155,7 +155,7 @@ class MainActivity : Activity() {
             arr.put(JSONObject().put("id", b.id).put("label", b.label).put("key", b.key)
                 .put("x", b.x.toDouble()).put("y", b.y.toDouble())
                 .put("width", b.width.toDouble()).put("height", b.height.toDouble())
-                .put("color", b.color).put("corner", b.corner.toDouble()).put("opacity", b.opacity.toDouble())
+                .put("color", b.color).put("corner", b.corner.toDouble()).put("opacity", b.opacity.toDouble()).put("customColor", b.customColor)
                 .put("kind", b.kind).put("gestures", JSONObject(b.gestures)).apply {
                     b.slider?.let { slider -> put("slider", JSONObject()
                         .put("positive", slider.positive).put("negative", slider.negative).put("center", slider.center)
@@ -630,7 +630,9 @@ class MainActivity : Activity() {
                     val corner = payload?.optDouble("corner", 0.2)?.toFloat() ?: 0.2f
                     val opacity = payload?.optDouble("opacity", 1.0)?.toFloat() ?: 1f
                     val state = drafts.getValue(orientation())
-                    if (changeEditor { state.setStyle(keyId, color, corner, opacity) }) {
+                    require(payload?.has("customColor") != true || payload.get("customColor") is Boolean)
+                    val customColor = if (payload?.has("customColor") == true) payload.getBoolean("customColor") else null
+                    if (changeEditor { state.setStyle(keyId, color, corner, opacity, customColor) }) {
                         replyOk(replyProxy, id, editorReply())
                     } else replyError(replyProxy, id, "设置外观失败")
                 }
