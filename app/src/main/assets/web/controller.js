@@ -79,10 +79,7 @@ const Controller = {
       el.style.top = (b.y * 100) + '%';
       el.style.width = (b.width * 100) + '%';
       el.style.height = (b.height * 100) + '%';
-      el.style.background = b.color;
-      el.style.color = keyInk(b.color);
-      el.style.borderRadius = (b.corner * 50) + '%';
-      el.style.opacity = b.opacity;
+      ControlStyle.apply(el, b);
       if (b.kind === 'relative_slider') this.attachSlider(el, b);
       else {
         el.addEventListener('pointerdown', (e) => this.down(e, b, el));

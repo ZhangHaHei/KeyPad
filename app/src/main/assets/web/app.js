@@ -258,6 +258,6 @@ function handleOrientationChange() {
   if (o === currentOrientation) return;
   currentOrientation = o;
   if (!document.getElementById('controller').hidden) Controller.enter();
-  else if (!document.getElementById('editor').hidden) Editor.enter();
+  else if (!document.getElementById('editor').hidden) Editor.enter(true);
 }
 window.addEventListener('resize', handleOrientationChange);

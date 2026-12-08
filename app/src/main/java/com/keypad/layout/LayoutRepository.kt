@@ -69,7 +69,7 @@ class LayoutRepository(context: Context) {
             layouts.forEach { (orientation,layout) -> put(orientation, JSONArray().apply {
                 layout.buttons.forEach { b -> put(JSONObject().put("id",b.id).put("label",b.label).put("key",b.key)
                     .put("x",b.x.toDouble()).put("y",b.y.toDouble()).put("width",b.width.toDouble()).put("height",b.height.toDouble())
-                    .put("color",b.color).put("corner",b.corner.toDouble()).put("opacity",b.opacity.toDouble())
+                    .put("color",b.color).put("corner",b.corner.toDouble()).put("opacity",b.opacity.toDouble()).put("customColor",b.customColor)
                     .put("kind", b.kind).put("gestures", JSONObject(b.gestures)).apply {
                         b.slider?.let { slider ->
                             put("slider", JSONObject().put("positive", slider.positive).put("negative", slider.negative)
@@ -109,10 +109,11 @@ class LayoutRepository(context: Context) {
                             axis = config.optString("axis", "vertical")
                         )
                     }
+                    require(!b.has("customColor") || b.get("customColor") is Boolean) { "自定义颜色标记应为开关" }
                     PadKey(b.getString("id"),b.getString("label"),b.getString("key"),b.getDouble("x").toFloat(),
                         b.getDouble("y").toFloat(),b.getDouble("width").toFloat(),b.getDouble("height").toFloat(),
                         b.optString("color", "#223a49"), b.optDouble("corner", 0.2).toFloat(), b.optDouble("opacity", 1.0).toFloat(),
-                        b.optString("kind", "key"), gestures, slider)
+                        b.optString("kind", "key"), gestures, slider, b.optBoolean("customColor", false))
                 })
             }
             if (validate) require(PadLayout.validateVariants(variants) == null) { PadLayout.validateVariants(variants) ?: "无效布局" }
