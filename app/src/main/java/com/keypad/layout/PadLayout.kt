@@ -74,7 +74,7 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
             if (variants.keys != setOf("portrait", "landscape")) return "布局方向不完整"
             for ((direction, layout) in variants) {
                 if (direction != layout.orientation) return "布局方向不一致"
-                layout.validate()?.let { return it }
+                layout.validate()?.let { return (if (direction == "portrait") "竖屏：" else "横屏：") + it }
             }
             fun gestureBindings(layout: PadLayout) = layout.buttons.filter { it.kind == "gesture" }
                 .associate { it.id to (it.label to it.gestures) }

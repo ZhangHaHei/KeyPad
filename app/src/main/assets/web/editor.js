@@ -76,6 +76,8 @@ const Editor = {
   snap: false,
   selectedId: null,
   drag: null,
+  conflictsFrame: 0,
+  previewing: false,
   COLORS: ['#607254', '#a6593e', '#e8c79c', '#c5c6a0', '#d3a49b', '#857489', '#615147', '#223a49'],
 
   async enter(preserveSelection = false) {
@@ -83,6 +85,8 @@ const Editor = {
       if (this.drag) await this.finish(false);
       const r = await Bridge.call('editorLoad');
       this.orientation = r.orientation;
+      document.getElementById('editor-name').textContent = r.layoutName;
+      document.getElementById('editor-orientation').textContent = r.orientation === 'landscape' ? '横屏布局' : '竖屏布局';
       this.selectedId = preserveSelection && r.buttons.some(button => button.id === this.selectedId) ? this.selectedId : null;
       this.render(r.buttons);
       this.setMsg('');
@@ -102,11 +106,23 @@ const Editor = {
     try {
       if (this.drag) await this.finish(false);
       await Bridge.call(save ? 'editorSave' : 'editorCancel');
+      this.previewing = false;
+      document.getElementById('editor').classList.remove('previewing');
+      document.getElementById('editor-preview-exit').hidden = true;
       finish();
     } catch (e) { this.setMsg(e.message); }
   },
 
   setMsg(m) { document.getElementById('editor-msg').textContent = m || ''; },
+
+  async togglePreview(show = !this.previewing) {
+    if (show === this.previewing) return;
+    try { await Bridge.call('setEditorPreview', { enabled: show }); }
+    catch (e) { this.setMsg(e.message); return; }
+    this.previewing = show;
+    document.getElementById('editor').classList.toggle('previewing', show);
+    document.getElementById('editor-preview-exit').hidden = !show;
+  },
 
   render(buttons) {
     this.buttons = buttons;
@@ -153,6 +169,7 @@ const Editor = {
       canvas.appendChild(el);
     });
     this.applySelection();
+    this.markConflicts();
     if (!document.getElementById('style-modal').hidden) {
       if (this.currentKey()) this.refreshStyle();
       else Modal.close('style-modal');
@@ -172,8 +189,39 @@ const Editor = {
     });
     const selected = Array.from(document.querySelectorAll('.edit-key')).some(el => el.dataset.id === this.selectedId);
     for (const button of document.querySelectorAll('#editor-fine button[data-step]')) button.disabled = !selected;
+    for (const id of ['editor-setkey', 'editor-setlabel', 'editor-style', 'editor-delete'])
+      document.getElementById(id).disabled = !selected;
+    const key = this.buttons.find(button => button.id === this.selectedId);
+    document.getElementById('editor-selection').textContent = key ? '已选：' + key.label : '点选控件编辑 · 横竖屏位置和尺寸分别保存';
     const kind = this.buttons.find(button => button.id === this.selectedId)?.kind;
-    document.getElementById('editor-setkey').textContent = kind === 'gesture' ? '手势映射' : kind === 'relative_slider' ? '滑条设置' : '改键值';
+    document.getElementById('editor-setkey').textContent = kind === 'gesture' ? '手势映射' : kind === 'relative_slider' ? '滑条设置' : '改映射';
+  },
+
+  markConflicts() {
+    const keys = [...document.querySelectorAll('#editor-canvas .edit-key:not(.gesture-zone):not(.relative-slider)')];
+    const rects = keys.map(el => {
+      const { x, y, width, height } = el.dataset;
+      return { x: +x, y: +y, width: +width, height: +height };
+    });
+    keys.forEach(el => el.classList.remove('collision'));
+    let pairs = 0;
+    for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
+      const a = rects[i], b = rects[j];
+      if (a.x < b.x + b.width - .00001 && a.x + a.width > b.x + .00001 &&
+          a.y < b.y + b.height - .00001 && a.y + a.height > b.y + .00001) {
+        keys[i].classList.add('collision'); keys[j].classList.add('collision'); pairs++;
+      }
+    }
+    document.getElementById('editor-conflicts').textContent = pairs ?
+      `本${this.orientation === 'landscape' ? '横屏' : '竖屏'}有 ${pairs} 处普通按键重叠；红色标记的按键须移开后保存。` : '';
+  },
+
+  scheduleConflicts() {
+    if (this.conflictsFrame) return;
+    this.conflictsFrame = requestAnimationFrame(() => {
+      this.conflictsFrame = 0;
+      this.markConflicts();
+    });
   },
 
   down(e, el, id, mode) {
@@ -215,6 +263,7 @@ const Editor = {
       Bridge.call('editorMoveBy', { dx, dy, snap: this.snap, orientation });
     }
     this.place(el);
+    this.scheduleConflicts();
   },
 
   async finish(commit) {
@@ -228,6 +277,7 @@ const Editor = {
     if (!el.isConnected || !button || this.drag?.el === el) return;
     for (const field of ['x', 'y', 'width', 'height']) el.dataset[field] = button[field];
     this.place(el);
+    this.markConflicts();
   },
 
   showStepLabels() {
@@ -282,7 +332,7 @@ const Editor = {
     const list = document.getElementById('slider-preset-list');
     list.replaceChildren();
     document.getElementById('slider-preset-msg').textContent = '';
-    for (const [preset, name] of [['volume','音量'],['scroll','文档滚动'],['seek','视频进度'],['choice','选项切换'],['zoom','图片缩放'],['custom','自定义']]) {
+    for (const [preset, name] of [['volume','音量'],['scroll','文档滚动'],['seek','视频进度'],['choice','选项切换'],['zoom','图片缩放 · 需设置映射'],['custom','自定义 · 需设置映射']]) {
       const button = document.createElement('button');
       button.textContent = name;
       button.dataset.preset = preset;
@@ -497,7 +547,9 @@ const Editor = {
 };
 
 document.getElementById('editor-save').addEventListener('click', () => Editor.exit(true));
-document.getElementById('editor-cancel').addEventListener('click', () => Editor.exit(false));
+document.getElementById('editor-cancel').addEventListener('click', () => window.KeyPadNavigation.requestEditorExit());
+document.getElementById('editor-preview').addEventListener('click', () => Editor.togglePreview(true));
+document.getElementById('editor-preview-exit').addEventListener('click', () => Editor.togglePreview(false));
 document.getElementById('editor-undo').addEventListener('click', () => Editor.undo());
 document.getElementById('editor-reset').addEventListener('click', () => Editor.reset());
 document.getElementById('editor-grid').addEventListener('click', () => Editor.toggleGrid());
@@ -505,9 +557,10 @@ document.getElementById('fine-mode').addEventListener('change', () => Editor.sho
 document.querySelectorAll('#editor-fine button[data-step]').forEach(button =>
   button.addEventListener('click', () => Editor.step(Number(button.dataset.step))));
 Editor.showStepLabels();
-document.getElementById('editor-add').addEventListener('click', () => Editor.addKey());
-document.getElementById('editor-add-gesture').addEventListener('click', () => Editor.addGesture());
-document.getElementById('editor-add-slider').addEventListener('click', () => Editor.pickSliderPreset());
+document.getElementById('editor-add').addEventListener('click', () => Modal.open('editor-add-sheet'));
+document.getElementById('editor-add-key').addEventListener('click', () => { Modal.close('editor-add-sheet'); Editor.addKey(); });
+document.getElementById('editor-add-gesture').addEventListener('click', () => { Modal.close('editor-add-sheet'); Editor.addGesture(); });
+document.getElementById('editor-add-slider').addEventListener('click', () => { Modal.close('editor-add-sheet'); Editor.pickSliderPreset(); });
 document.getElementById('slider-axis').addEventListener('change', event => Editor.setSlider({ axis: event.target.value }));
 document.getElementById('slider-invert').addEventListener('change', event => Editor.setSlider({ invert: event.target.checked }));
 document.getElementById('slider-haptic').addEventListener('change', event => Editor.setSlider({ haptic: event.target.checked }));

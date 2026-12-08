@@ -43,7 +43,6 @@ import com.keypad.layout.PadLayout
 import com.keypad.layout.RelativeSliderConfig
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import kotlin.math.abs
 
 @SuppressLint("MissingPermission") // 蓝牙权限在 ConnectionManager 入口统一检查，这里仅读取设备名/地址。
@@ -51,9 +50,12 @@ class MainActivity : Activity() {
     private lateinit var connection: ConnectionManager
     private var webView: WebView? = null
     private var editing = false
+    private var editorPreviewing = false
     private lateinit var layouts: LayoutCollection
     private lateinit var layoutRepository: LayoutRepository
     private var drafts: Map<String, LayoutEditorState> = emptyMap()
+    private var editorLayoutName: String? = null
+    private var editorBaseline: Map<String, PadLayout>? = null
     private val editorHistory = ArrayDeque<Map<String, PadLayout>>()
     private var dragSnapshot: Map<String, PadLayout>? = null
     private var dragOrientation: String? = null
@@ -74,6 +76,8 @@ class MainActivity : Activity() {
     private var backCallback: OnBackInvokedCallback? = null
     private var autoReconnectPending = false
     private var resumed = false
+    private data class FileAction(val id: String, val reply: JavaScriptReplyProxy)
+    private var fileAction: FileAction? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,9 +100,12 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun showWeb() {
         editing = false
+        editorPreviewing = false
         controlling = false
         inputSuspended = false
         drafts = emptyMap()
+        editorLayoutName = null
+        editorBaseline = null
         connection.engine.closeSession()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersive(false)
@@ -187,7 +194,8 @@ class MainActivity : Activity() {
                 "getStatus" -> {
                     val layout = layouts.current.getValue(orientation())
                     replyOk(replyProxy, id, JSONObject().put("state", connection.state.name).put("detail", connection.detail)
-                        .put("vibrate", keyVibrate).put("keyCount", layout.buttons.size).put("layoutName", layouts.selected))
+                        .put("vibrate", keyVibrate).put("keyCount", layout.buttons.size).put("layoutName", layouts.selected)
+                        .put("layoutWarning", layoutRepository.warning ?: ""))
                 }
                 "getSettings" -> replyOk(replyProxy, id, settingsJson())
                 "setAppearance" -> {
@@ -361,7 +369,15 @@ class MainActivity : Activity() {
                         }.orEmpty()
                         val now = SystemClock.uptimeMillis()
                         val usage = KeyCatalog.usages[key]
-                        if (usage != null && usage !in connection.engine.pressedUsages && now - lastSliderTrigger >= 100) {
+                        if (usage != null && KeyCatalog.isWheel(usage)) {
+                            val steps = count.coerceAtMost(24.0).toInt()
+                            val accepted = connection.engine.wheelSteps(token, "slider:$controlId:$action", steps)
+                            result.put("result", accepted.name).put("label", KeyCatalog.displayLabel(key))
+                            if (accepted == KeyboardEngine.Result.ACCEPTED) {
+                                result.put("accepted", steps)
+                                if (config?.haptic == true) vibrate()
+                            }
+                        } else if (usage != null && usage !in connection.engine.pressedUsages && now - lastSliderTrigger >= 100) {
                             val pulse = connection.engine.beginPulse(token, "slider:$controlId:$action")
                             result.put("result", pulse.result.name).put("label", KeyCatalog.displayLabel(key))
                             pulse.pointer?.let { pointer ->
@@ -409,14 +425,23 @@ class MainActivity : Activity() {
                         inputSuspended = false
                         connection.engine.closeSession()
                         editing = true
+                        editorLayoutName = layouts.selected
+                        editorBaseline = layouts.current
                         drafts = layouts.current.mapValues { LayoutEditorState(it.value) }
                         editorHistory.clear()
                         dragSnapshot = null
                         dragOrientation = null
                     }
                     val state = drafts.getValue(orientation())
-                    replyOk(replyProxy, id, JSONObject().put("orientation", orientation())
+                    replyOk(replyProxy, id, JSONObject().put("orientation", orientation()).put("layoutName", editorLayoutName)
                         .put("buttons", buttonsJson(state.layout)).put("canUndo", editorHistory.isNotEmpty()).put("dirty", editorDirty()))
+                }
+                "setEditorPreview" -> {
+                    require(editing) { "请先进入布局编辑" }
+                    val enabled = payload?.getBoolean("enabled") ?: false
+                    editorPreviewing = enabled
+                    applyImmersive(enabled)
+                    replyOk(replyProxy, id, JSONObject())
                 }
                 "editorDirty" -> replyOk(replyProxy, id, JSONObject().put("dirty", editorDirty()))
                 "editorBeginDrag" -> {
@@ -444,13 +469,15 @@ class MainActivity : Activity() {
                 }
                 "editorSave" -> {
                     require(dragSnapshot == null) { "请先结束拖动" }
+                    val origin = requireNotNull(editorLayoutName) { "编辑会话已结束，请重新进入" }
+                    require(layouts.profiles[origin] == editorBaseline) { "原布局已改变，请先取消编辑后重试" }
                     val variants = drafts.mapValues { it.value.layout }
                     val error = PadLayout.validateVariants(variants)
                     if (error != null) replyError(replyProxy, id, error)
-                    else if (persist(layouts.replaceCurrent(variants))) { editing = false; clearEditor(); replyOk(replyProxy, id, JSONObject()) }
+                    else if (persist(layouts.copy(profiles = layouts.profiles + (origin to variants)))) { editing = false; editorPreviewing = false; clearEditor(); applyImmersive(false); replyOk(replyProxy, id, JSONObject()) }
                     else replyError(replyProxy, id, "保存失败")
                 }
-                "editorCancel" -> { editing = false; clearEditor(); replyOk(replyProxy, id, JSONObject()) }
+                "editorCancel" -> { editing = false; editorPreviewing = false; clearEditor(); applyImmersive(false); replyOk(replyProxy, id, JSONObject()) }
                 "editorResizeBy" -> {
                     val dw = payload?.optDouble("dw", 0.0)?.toFloat() ?: 0f
                     val dh = payload?.optDouble("dh", 0.0)?.toFloat() ?: 0f
@@ -662,26 +689,30 @@ class MainActivity : Activity() {
                 }
                 "selectLayout" -> {
                     val name = payload?.optString("name", "") ?: ""
-                    if (name !in layouts.profiles) replyError(replyProxy, id, "布局不存在")
+                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
+                    else if (name !in layouts.profiles) replyError(replyProxy, id, "布局不存在")
                     else if (persist(layouts.copy(selected = name))) replyOk(replyProxy, id, JSONObject())
                     else replyError(replyProxy, id, "切换失败")
                 }
                 "createLayout" -> {
                     val name = payload?.optString("name", "")?.trim() ?: ""
                     val template = payload?.optString("template", "方向键") ?: "方向键"
-                    if (name.isEmpty() || name.length > 40 || name in layouts.profiles) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
+                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
+                    else if (name.isEmpty() || name.length > 40 || name in layouts.profiles) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
                     else if (persist(LayoutCollection(name, layouts.profiles + (name to templateVariants(template))))) replyOk(replyProxy, id, JSONObject())
                     else replyError(replyProxy, id, "创建失败")
                 }
                 "copyLayout" -> {
                     val name = payload?.optString("name", "")?.trim() ?: ""
-                    if (name.isEmpty() || name.length > 40 || name in layouts.profiles) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
+                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
+                    else if (name.isEmpty() || name.length > 40 || name in layouts.profiles) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
                     else if (persist(LayoutCollection(name, layouts.profiles + (name to layouts.current)))) replyOk(replyProxy, id, JSONObject())
                     else replyError(replyProxy, id, "复制失败")
                 }
                 "renameLayout" -> {
                     val name = payload?.optString("name", "")?.trim() ?: ""
-                    if (name.isEmpty() || name.length > 40 || (name != layouts.selected && name in layouts.profiles)) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
+                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
+                    else if (name.isEmpty() || name.length > 40 || (name != layouts.selected && name in layouts.profiles)) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
                     else {
                         val variants = layouts.profiles.getValue(layouts.selected)
                         val profiles = layouts.profiles - layouts.selected + (name to variants)
@@ -690,7 +721,10 @@ class MainActivity : Activity() {
                     }
                 }
                 "deleteLayout" -> {
-                    if (layouts.profiles.size <= 1) replyError(replyProxy, id, "至少保留一个布局")
+                    val name = payload?.optString("name", "") ?: ""
+                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
+                    else if (name != layouts.selected) replyError(replyProxy, id, "当前布局已改变，请重新确认删除")
+                    else if (layouts.profiles.size <= 1) replyError(replyProxy, id, "至少保留一个布局")
                     else {
                         val profiles = layouts.profiles - layouts.selected
                         if (persist(LayoutCollection(profiles.keys.first(), profiles))) replyOk(replyProxy, id, JSONObject())
@@ -698,31 +732,21 @@ class MainActivity : Activity() {
                     }
                 }
                 "exportLayouts" -> {
-                    try {
-                        val dir = getExternalFilesDir(null) ?: filesDir
-                        val out = File(dir, "keypad-export.json")
-                        out.writeText(LayoutRepository.encodeCollection(layouts))
-                        replyOk(replyProxy, id, JSONObject().put("path", out.absolutePath))
-                    } catch (e: Exception) { replyError(replyProxy, id, "导出失败：${e.message}") }
+                    if (fileAction != null) replyError(replyProxy, id, "请先完成文件选择")
+                    else try {
+                        fileAction = FileAction(id, replyProxy)
+                        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/json").putExtra(Intent.EXTRA_TITLE, "KeyPad-layouts.json"), 30)
+                    } catch (e: Exception) { fileAction = null; replyError(replyProxy, id, "无法打开文件选择器：${e.message}") }
                 }
                 "importLayouts" -> {
-                    val dir = getExternalFilesDir(null) ?: filesDir
-                    val src = File(dir, "keypad-import.json")
-                    if (!src.exists()) replyError(replyProxy, id, "未找到导入文件：${src.absolutePath}")
-                    else {
-                        try {
-                            val imported = LayoutRepository.decodeCollection(src.readText())
-                            var profiles = layouts.profiles
-                            var selected = layouts.selected
-                            imported.profiles.forEach { (name, variants) ->
-                                val unique = uniqueProfileName(name, profiles)
-                                profiles = profiles + (unique to variants)
-                                if (name == imported.selected) selected = unique
-                            }
-                            if (persist(LayoutCollection(selected, profiles))) replyOk(replyProxy, id, JSONObject())
-                            else replyError(replyProxy, id, "导入失败")
-                        } catch (e: Exception) { replyError(replyProxy, id, "导入失败（文件损坏）") }
-                    }
+                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
+                    else if (fileAction != null) replyError(replyProxy, id, "请先完成文件选择")
+                    else try {
+                        fileAction = FileAction(id, replyProxy)
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("*/*"), 31)
+                    } catch (e: Exception) { fileAction = null; replyError(replyProxy, id, "无法打开文件选择器：${e.message}") }
                 }
                 else -> replyError(replyProxy, id, "未知请求类型：$type")
             }
@@ -769,6 +793,8 @@ class MainActivity : Activity() {
 
     private fun clearEditor() {
         drafts = emptyMap()
+        editorLayoutName = null
+        editorBaseline = null
         editorHistory.clear()
         dragSnapshot = null
         dragOrientation = null
@@ -781,14 +807,14 @@ class MainActivity : Activity() {
         finishEditorDrag(false)
         changeEditor {
             val direction = orientation()
-            val baseline = layouts.current.getValue(direction)
+            val baseline = requireNotNull(editorBaseline).getValue(direction)
             val gestures = baseline.buttons.filter { it.kind != "key" }
             restoreEditor(editorSnapshot().mapValues { (other, current) ->
                 if (other == direction) baseline else {
                     val ordinary = current.buttons.filter { it.kind == "key" }
                     val regions = gestures.map { original ->
                         val shape = current.buttons.firstOrNull { it.id == original.id && it.kind == original.kind }
-                            ?: layouts.current.getValue(other).buttons.first { it.id == original.id }
+                            ?: requireNotNull(editorBaseline).getValue(other).buttons.first { it.id == original.id }
                         shape.copy(label = original.label, gestures = original.gestures,
                             slider = original.slider?.copy(axis = shape.slider?.axis ?: "vertical"))
                     }
@@ -873,9 +899,63 @@ class MainActivity : Activity() {
 
     private fun stopPairing() { stopService(Intent(this, PairingService::class.java)) }
 
+    private fun readImportText(uri: android.net.Uri): String {
+        val reader = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)
+            ?: error("无法读取所选文件")
+        return reader.use { source ->
+            val text = StringBuilder()
+            val block = CharArray(8192)
+            while (true) {
+                val count = source.read(block)
+                if (count < 0) break
+                require(text.length + count < LayoutRepository.MAX_COLLECTION_CHARS) { "布局文件过大" }
+                text.append(block, 0, count)
+            }
+            text.toString()
+        }
+    }
+
+    private fun importFrom(uri: android.net.Uri): Int {
+        val imported = LayoutRepository.decodeCollection(readImportText(uri))
+        var profiles = layouts.profiles
+        var selected = layouts.selected
+        imported.profiles.forEach { (name, variants) ->
+            val unique = uniqueProfileName(name, profiles)
+            profiles = profiles + (unique to variants)
+            if (name == imported.selected) selected = unique
+        }
+        require(persist(LayoutCollection(selected, profiles))) { "无法保存导入的布局" }
+        return imported.profiles.size
+    }
+
     @Deprecated("Platform activity result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 30 || requestCode == 31) {
+            val action = fileAction ?: return
+            fileAction = null
+            if (resultCode != RESULT_OK || data?.data == null) {
+                replyError(action.reply, action.id, "已取消文件选择")
+                return
+            }
+            try {
+                val uri = requireNotNull(data.data)
+                if (requestCode == 30) {
+                    val content = LayoutRepository.encodeCollection(layouts)
+                    val stream = contentResolver.openOutputStream(uri, "wt") ?: error("无法写入所选文件")
+                    stream.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    replyOk(action.reply, action.id, JSONObject().put("name", "KeyPad-layouts.json"))
+                } else {
+                    require(!editing) { "请先结束当前布局编辑" }
+                    val count = importFrom(uri)
+                    replyOk(action.reply, action.id, JSONObject().put("count", count))
+                }
+            } catch (e: Exception) {
+                replyError(action.reply, action.id, (if (requestCode == 30) "导出失败：" else "导入失败：") +
+                    (e.message ?: "文件无效"))
+            }
+            return
+        }
         if (requestCode == 20) {
             if (resultCode == RESULT_CANCELED) stopPairing()
             else toast("请保持此页打开，从 Windows 添加手机并确认配对")
@@ -895,7 +975,7 @@ class MainActivity : Activity() {
         super.onConfigurationChanged(newConfig)
         cancelSliderTouches()
         // WebView 的 JS 通过 resize 事件处理横竖屏切换。
-        if (controlling) applyImmersive(true)
+        if (controlling || editorPreviewing) applyImmersive(true)
         webView?.requestApplyInsets()
     }
 
@@ -1007,7 +1087,7 @@ class MainActivity : Activity() {
         }
         return saved
     }
-    private fun editorDirty() = drafts.any { (direction, state) -> state.layout != layouts.current[direction] }
+    private fun editorDirty() = drafts.any { (direction, state) -> state.layout != editorBaseline?.get(direction) }
 
     @Deprecated("Legacy back entry point for Android 12 and earlier")
     override fun onBackPressed() = handleSystemBack()
@@ -1091,7 +1171,7 @@ class MainActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         if (!::connection.isInitialized) return
         if (hasFocus) {
-            if (controlling) applyImmersive(true)
+            if (controlling || editorPreviewing) applyImmersive(true)
             resumeInput()
         } else suspendInput()
     }

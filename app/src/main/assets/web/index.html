@@ -16,6 +16,7 @@
         <button id="open-settings" aria-haspopup="dialog">设置</button>
       </div>
     </header>
+    <p id="home-warning" role="alert" hidden></p>
     <main>
       <section class="desk-card">
         <img class="desk-art" src="afternoon.webp" alt="" width="1200" height="800">
@@ -50,12 +51,12 @@
 
   <section id="settings-sheet" class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
     <div class="modal-box">
-      <h3 id="settings-title">设置</h3>
+      <h3 id="settings-title" tabindex="-1">设置</h3>
       <h4>外观 · Soft Hardware</h4>
-      <label class="setting-row"><span>柔性硬件外观</span><input id="appearance-enabled" type="checkbox" role="switch"></label>
+      <div class="setting-row"><span class="setting-label"><label for="appearance-enabled">主题与控件样式</label><button class="info-button" type="button" data-setting-help="appearance" aria-label="了解主题与控件样式" aria-haspopup="dialog"><span aria-hidden="true">i</span></button></span><input id="appearance-enabled" type="checkbox" role="switch" aria-label="主题与控件样式"></div>
       <div class="setting-row"><span>主题</span><select id="appearance-theme" aria-label="主题"></select></div>
-      <label class="setting-row"><span>柔和动效</span><input id="appearance-motion" type="checkbox" role="switch"></label>
-      <p class="status">手动选色优先，其他控件跟随主题；关闭后恢复布局原有颜色。动效遵循系统减少动态效果设置。</p>
+      <p id="appearance-note" class="status" role="status"></p>
+      <div class="setting-row"><span class="setting-label"><label for="appearance-motion">触摸动效</label><button class="info-button" type="button" data-setting-help="motion" aria-label="了解触摸动效" aria-haspopup="dialog"><span aria-hidden="true">i</span></button></span><input id="appearance-motion" type="checkbox" role="switch" aria-label="触摸动效"></div>
       <h4>触觉反馈</h4>
       <label class="setting-row"><span>普通按键震动</span><input id="key-vibrate" type="checkbox" role="switch"></label>
       <label class="setting-row"><span>滑动手势震动</span><input id="gesture-vibrate" type="checkbox" role="switch"></label>
@@ -63,16 +64,23 @@
     </div>
   </section>
 
+  <section id="setting-help" class="modal" role="dialog" aria-modal="true" aria-labelledby="setting-help-title" hidden>
+    <div class="modal-box">
+      <h3 id="setting-help-title" tabindex="-1"></h3>
+      <p id="setting-help-text"></p>
+    </div>
+  </section>
+
   <section id="choice-sheet" class="modal" role="dialog" aria-modal="true" aria-labelledby="choice-title" hidden>
     <div class="modal-box">
-      <h3 id="choice-title"></h3>
+      <h3 id="choice-title" tabindex="-1"></h3>
       <div id="choice-options" class="choice-options"></div>
     </div>
   </section>
 
   <section id="editor-leave" class="modal" role="dialog" aria-modal="true" aria-labelledby="editor-leave-title" hidden>
     <div class="modal-box">
-      <h3 id="editor-leave-title">结束本次编辑？</h3>
+      <h3 id="editor-leave-title" tabindex="-1">结束本次编辑？</h3>
       <button id="editor-leave-save" class="primary">保存并返回</button>
       <button id="editor-leave-discard">放弃本次修改</button>
       <button id="editor-leave-stay">继续编辑</button>
@@ -80,10 +88,11 @@
   </section>
 
   <div id="editor" hidden>
-    <header class="editor-heading"><div><small>布局编辑</small><h2 id="editor-name">我的键盘</h2></div>
-      <div class="row"><button id="editor-cancel">取消</button><button class="primary" id="editor-save">保存</button></div>
+    <header class="editor-heading"><div><small id="editor-orientation">竖屏布局</small><h2 id="editor-name">我的键盘</h2></div>
+      <div class="row"><button id="editor-preview">预览</button><button id="editor-cancel">取消</button><button class="primary" id="editor-save">保存</button></div>
     </header>
     <div id="editor-canvas"></div>
+    <button id="editor-preview-exit" type="button" hidden>返回编辑</button>
     <aside class="editor-tools" aria-label="按键编辑工具">
     <div id="editor-toolbar">
       <button id="editor-undo">撤销</button>
@@ -91,13 +100,14 @@
       <button id="editor-grid" aria-pressed="false">网格：关</button>
     </div>
     <div id="editor-toolbar2">
-      <button id="editor-add">添加按键</button>
-      <button id="editor-add-gesture">添加手势区</button>
-      <button id="editor-add-slider">添加相对滑条</button>
-      <button id="editor-delete">删除</button>
-      <button id="editor-setkey">改键值</button>
+      <button id="editor-add" class="primary" aria-haspopup="dialog">添加控件</button>
+      <span id="editor-selection" role="status">点选画布上的控件进行编辑</span>
+    </div>
+    <div id="editor-actions" role="group" aria-label="选中控件的操作">
+      <button id="editor-setkey">改映射</button>
       <button id="editor-setlabel">改文字</button>
       <button id="editor-style">外观</button>
+      <button id="editor-delete">删除</button>
     </div>
     <div id="editor-fine" role="group" aria-label="微调选中的按键">
       <select id="fine-mode" aria-label="微调模式">
@@ -109,18 +119,28 @@
       <button type="button" data-step="2" disabled></button>
       <button type="button" data-step="3" disabled></button>
     </div>
+    <span id="editor-conflicts" role="status"></span>
     <span id="editor-msg" role="status"></span>
     </aside>
   </div>
 
-  <div id="key-picker" class="modal" hidden>
+  <section id="editor-add-sheet" class="modal" role="dialog" aria-modal="true" aria-labelledby="editor-add-title" hidden>
     <div class="modal-box">
-      <h3>选择按键</h3>
+      <h3 id="editor-add-title" tabindex="-1">添加控件</h3>
+      <button id="editor-add-key">普通按键</button>
+      <button id="editor-add-gesture">手势区</button>
+      <button id="editor-add-slider">相对滑条</button>
+    </div>
+  </section>
+
+  <section id="key-picker" class="modal" role="dialog" aria-modal="true" aria-labelledby="key-picker-title" hidden>
+    <div class="modal-box">
+      <h3 id="key-picker-title" tabindex="-1">选择按键</h3>
       <input id="key-search" type="search" placeholder="搜索按键，例如 Enter" aria-label="搜索按键" autocomplete="off">
       <div id="key-picker-list" class="key-picker-list"></div>
       <p id="key-picker-msg" class="layout-msg" role="status"></p>
     </div>
-  </div>
+  </section>
 
   <section id="gesture-mapping" class="modal" role="dialog" aria-modal="true" aria-labelledby="gesture-mapping-title" hidden>
     <div class="modal-box">
@@ -157,22 +177,22 @@
     </div>
   </section>
 
-  <div id="label-modal" class="modal" hidden>
+  <section id="label-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="label-title" hidden>
     <div class="modal-box">
-      <h3>修改键面文字</h3>
+      <h3 id="label-title" tabindex="-1">修改键面文字</h3>
       <input id="label-input" type="text" maxlength="24">
       <div class="row">
         <button id="label-ok">确定</button>
         <button id="label-cancel">取消</button>
       </div>
     </div>
-  </div>
+  </section>
 
-  <div id="layout-manager" class="modal" hidden>
+  <section id="layout-manager" class="modal" role="dialog" aria-modal="true" aria-labelledby="layout-manager-title" hidden>
     <div class="modal-box">
-      <h3>布局管理</h3>
+      <h3 id="layout-manager-title" tabindex="-1">布局管理</h3>
       <div id="layout-list" class="key-picker-list"></div>
-      <div id="layout-msg" class="layout-msg"></div>
+      <div id="layout-msg" class="layout-msg" role="status"></div>
       <div class="row wrap">
         <button id="layout-create">新建</button>
         <button id="layout-copy">复制</button>
@@ -182,29 +202,39 @@
         <button id="layout-import">导入</button>
       </div>
     </div>
-  </div>
+  </section>
 
-  <div id="template-picker" class="modal" hidden>
+  <section id="layout-delete-confirm" class="modal" role="dialog" aria-modal="true" aria-labelledby="layout-delete-title" hidden>
     <div class="modal-box">
-      <h3>选择模板</h3>
+      <h3 id="layout-delete-title" tabindex="-1">删除布局</h3>
+      <p id="layout-delete-description"></p>
+      <p id="layout-delete-msg" class="layout-msg" role="status"></p>
+      <button id="layout-delete-yes" class="danger">删除此布局</button>
+      <button id="layout-delete-no">保留布局</button>
+    </div>
+  </section>
+
+  <section id="template-picker" class="modal" role="dialog" aria-modal="true" aria-labelledby="template-picker-title" hidden>
+    <div class="modal-box">
+      <h3 id="template-picker-title" tabindex="-1">选择模板</h3>
       <div id="template-list" class="key-picker-list"></div>
     </div>
-  </div>
+  </section>
 
-  <div id="name-modal" class="modal" hidden>
+  <section id="name-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="name-modal-title" hidden>
     <div class="modal-box">
-      <h3 id="name-modal-title">输入名称</h3>
+      <h3 id="name-modal-title" tabindex="-1">输入名称</h3>
       <input id="name-input" type="text" maxlength="40">
       <div class="row">
         <button id="name-ok">确定</button>
         <button id="name-cancel">取消</button>
       </div>
     </div>
-  </div>
+  </section>
 
-  <div id="style-modal" class="modal" hidden>
+  <section id="style-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="style-title" hidden>
     <div class="modal-box">
-      <h3>按键外观</h3>
+      <h3 id="style-title" tabindex="-1">按键外观</h3>
       <p class="status">修改立即预览，保存布局后保留。横竖屏的外观分别设置。</p>
       <div class="style-section">
         <label>颜色</label>
@@ -229,7 +259,7 @@
       </div>
       <p id="style-msg" class="layout-msg" role="status"></p>
     </div>
-  </div>
+  </section>
 
   <script src="bridge.js"></script>
   <script src="appearance.js"></script>

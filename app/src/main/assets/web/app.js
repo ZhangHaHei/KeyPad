@@ -1,7 +1,6 @@
 let pollTimer = null;
 let connectionState = '';
 let currentKeyCount = 0;
-let connectionOpener = null;
 let statusRequest = 0;
 const Modal = {
   stack: [],
@@ -11,6 +10,7 @@ const Modal = {
     this.stack.push({ id, opener: document.activeElement });
     el.style.zIndex = String(10 + this.stack.length);
     el.hidden = false;
+    this.syncFocus();
   },
   close(id) {
     const index = this.stack.findIndex(entry => entry.id === id);
@@ -18,9 +18,23 @@ const Modal = {
     const top = index === this.stack.length - 1;
     if (index >= 0) this.stack.splice(index, 1);
     document.getElementById(id).hidden = true;
-    if (top && entry?.opener?.isConnected) entry.opener.focus();
+    this.syncFocus(false);
+    if (top && entry?.opener?.isConnected && !entry.opener.closest('[inert]')) entry.opener.focus();
+    else if (top && this.top()) this.focusTop();
   },
   top() { return this.stack.at(-1)?.id; },
+  focusTop() {
+    const modal = document.getElementById(this.top());
+    const target = modal?.querySelector('h3') || modal?.querySelector('button, input');
+    if (target) { target.setAttribute('tabindex', '-1'); target.focus(); }
+  },
+  syncFocus(move = true) {
+    const top = this.top();
+    for (const el of document.querySelectorAll('#home, #controller, #editor, .modal')) {
+      el.inert = Boolean(top && el.id !== top);
+    }
+    if (move && top) this.focusTop();
+  },
 };
 
 const ChoicePicker = {
@@ -133,14 +147,18 @@ window.KeyPadNavigation = {
         return true;
       }
       if (!document.getElementById('editor').hidden) {
-        if (Editor.drag) await Editor.finish(false);
-        const state = await Bridge.call('editorDirty');
-        if (state.dirty) Modal.open('editor-leave');
-        else await Editor.exit(false);
+        if (Editor.previewing) await Editor.togglePreview(false);
+        else await this.requestEditorExit();
         return true;
       }
       return false;
     } finally { this.busy = false; }
+  },
+  async requestEditorExit() {
+    if (Editor.drag) await Editor.finish(false);
+    const state = await Bridge.call('editorDirty');
+    if (state.dirty) Modal.open('editor-leave');
+    else await Editor.exit(false);
   },
   onInputSuspended() { Controller.suspend(); },
   onInputResumed() {
@@ -154,23 +172,11 @@ const stateLabels = {
 };
 
 function openConnection() {
-  connectionOpener = document.activeElement;
   Modal.open('connection-sheet');
-  document.getElementById('connection-title').focus();
 }
 
 function closeConnection() {
   Modal.close('connection-sheet');
-  connectionOpener?.focus();
-}
-
-async function returnHomeAfterConnection() {
-  for (const entry of [...Modal.stack].reverse()) Modal.close(entry.id);
-  if (!document.getElementById('controller').hidden) await Controller.exit();
-  // Keep native editor drafts available if the user returns to editing.
-  if (Editor.drag) await Editor.finish(false);
-  document.getElementById('editor').hidden = true;
-  document.getElementById('home').hidden = false;
 }
 
 function keyInk(color) {
@@ -198,15 +204,20 @@ async function refreshStatus() {
     el.textContent = s.detail;
     document.getElementById('connection-label').textContent = label;
     document.getElementById('connection-chip').classList.toggle('connected', connected);
-    for (const id of ['current-layout', 'editor-name'])
-      document.getElementById(id).textContent = s.layoutName;
+    const warning = document.getElementById('home-warning');
+    warning.textContent = s.layoutWarning || '';
+    warning.hidden = !s.layoutWarning;
+    document.getElementById('current-layout').textContent = s.layoutName;
+    if (document.getElementById('editor').hidden)
+      document.getElementById('editor-name').textContent = s.layoutName;
     document.getElementById('key-count').textContent = s.keyCount + ' 个按键';
     document.getElementById('start-label').textContent = connected ? (s.keyCount ? '进入控制器' : '添加第一个按键') : '连接电脑';
     document.getElementById('disconnect').hidden = !connected;
     document.getElementById('enable').hidden = ['READY','CONNECTING','CONNECTED','DISCONNECTING'].includes(s.state);
     const enter = document.getElementById('enter-controller');
     if (enter) enter.disabled = ['REGISTERING','CONNECTING','DISCONNECTING'].includes(s.state);
-    if (connected && previousState !== 'CONNECTED') await returnHomeAfterConnection();
+    if (connected && previousState !== 'CONNECTED' && Modal.stack.some(entry => entry.id === 'connection-sheet'))
+      closeConnection();
   } catch (e) {
     el.textContent = '错误：' + e.message;
   }
@@ -281,6 +292,19 @@ document.getElementById('list-devices').addEventListener('click', toggleDevices)
 document.getElementById('disconnect').addEventListener('click', disconnectDevice);
 document.getElementById('connection-chip').addEventListener('click', openConnection);
 document.getElementById('open-settings').addEventListener('click', () => Settings.open());
+const settingHelp = {
+  appearance: ['主题与控件样式', '开启后，主题会改变界面、按键、手势区和滑条的颜色与质感。手动设置的控件颜色优先。关闭后使用布局原有颜色。'],
+  motion: ['触摸动效', '开启后，按键按下与松开有下沉回弹效果，手势轨迹会跟随并淡出，滑条刻度会短暂亮起。关闭后操作状态仍会立即显示。动效也遵循系统的减少动态效果设置。'],
+};
+for (const button of document.querySelectorAll('[data-setting-help]')) {
+  button.addEventListener('click', () => {
+    const [title, description] = settingHelp[button.dataset.settingHelp];
+    document.getElementById('setting-help-title').textContent = title;
+    document.getElementById('setting-help-text').textContent = description;
+    Modal.open('setting-help');
+    document.getElementById('setting-help-title').focus();
+  });
+}
 document.getElementById('key-vibrate').addEventListener('change', e => Settings.change('keyVibrate', e.target));
 document.getElementById('gesture-vibrate').addEventListener('change', e => Settings.change('gestureVibrate', e.target));
 document.getElementById('editor-leave-stay').addEventListener('click', () => Modal.close('editor-leave'));
@@ -311,6 +335,24 @@ for (const modal of document.querySelectorAll('.modal')) {
     startedOnBackdrop = false;
   });
 }
+document.addEventListener('keydown', event => {
+  const top = Modal.top();
+  if (!top) return;
+  if (event.key === 'Escape') { event.preventDefault(); window.KeyPadNavigation.handleBack(); return; }
+  if (event.key !== 'Tab') return;
+  const modal = document.getElementById(top);
+  const targets = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+    .filter(el => !el.hidden && el.getClientRects().length);
+  if (!targets.length) { event.preventDefault(); Modal.focusTop(); return; }
+  const first = targets[0], last = targets.at(-1);
+  if (!targets.includes(document.activeElement)) {
+    event.preventDefault(); (event.shiftKey ? last : first).focus();
+  } else if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault(); last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault(); first.focus();
+  }
+});
 
 ChoicePicker.init();
 startPolling();

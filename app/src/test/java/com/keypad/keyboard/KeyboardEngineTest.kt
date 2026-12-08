@@ -242,6 +242,18 @@ class KeyboardEngineTest {
         assertNull(engine.session); assertTrue(engine.pressedUsages.isEmpty()); keys()
     }
 
+    @Test fun wheelStepsSendAccumulatedRelativeDistanceWithoutHeldState() {
+        val s = start(mapOf("up" to KeyCatalog.WHEEL_UP, "down" to KeyCatalog.WHEEL_DOWN))
+        assertEquals(KeyboardEngine.Result.ACCEPTED, engine.wheelSteps(s, "up", 4))
+        assertArrayEquals(HidReportEncoder.encodeWheel(4), fake.mouseReports.last())
+        assertEquals(KeyboardEngine.Result.ACCEPTED, engine.wheelSteps(s, "down", 3))
+        assertArrayEquals(HidReportEncoder.encodeWheel(-3), fake.mouseReports.last())
+        assertTrue(engine.pressedUsages.isEmpty())
+        assertEquals(KeyboardEngine.Result.IGNORED, engine.wheelSteps(s + 1, "up", 2))
+        engine.synchronize()
+        assertArrayEquals(HidReportEncoder.encodeWheel(0), fake.mouseReports.last())
+    }
+
     @Test fun gestureForHeldSameKeyNeverReleasesPhysicalFinger() {
         val s = start(mapOf("held" to 4, "swipe" to 4))
         engine.down(s, 1, "held")

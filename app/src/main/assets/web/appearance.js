@@ -51,6 +51,7 @@ const Appearance = {
     }
     document.getElementById('appearance-enabled').checked = this.settings.enabled;
     document.getElementById('appearance-motion').checked = this.settings.animationsEnabled;
+    document.getElementById('appearance-note').textContent = this.settings.enabled ? '' : '已关闭主题样式。仍可预选主题，重新开启后应用。';
     document.getElementById('appearance-theme').value = id;
     if (typeof ChoicePicker !== 'undefined') ChoicePicker.sync(document.getElementById('appearance-theme'));
   },

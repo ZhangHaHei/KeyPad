@@ -17,7 +17,8 @@ data class LayoutCollection(
 }
 
 class LayoutRepository(context: Context) {
-    private val file = AtomicFile(File(context.filesDir, "five-key-layouts.json"))
+    private val baseFile = File(context.filesDir, "five-key-layouts.json")
+    private val file = AtomicFile(baseFile)
     var warning: String? = null
         private set
     private fun single(variants: Map<String, PadLayout> = defaults()) =
@@ -27,7 +28,15 @@ class LayoutRepository(context: Context) {
         val raw = file.openRead().bufferedReader().use { it.readText() }
         decodeCollection(raw)
     } catch (_: FileNotFoundException) { single() }
-      catch (_: Exception) { warning="布局文件损坏，暂时使用默认布局；保存可修复"; single() }
+      catch (_: Exception) {
+          val source = if (baseFile.exists()) baseFile else File(baseFile.path + ".bak")
+          val copied = runCatching {
+              source.copyTo(File(baseFile.parentFile, "five-key-layouts.damaged-${System.currentTimeMillis()}.json"))
+          }.isSuccess
+          warning = if (copied) "布局读取失败，已临时显示默认布局；原文件已留存供恢复" else
+              "布局读取失败，已临时显示默认布局；请先备份原文件"
+          single()
+      }
 
     fun save(collection: LayoutCollection) {
         val data = encodeCollection(collection)
@@ -36,25 +45,36 @@ class LayoutRepository(context: Context) {
         catch (e: Exception) { file.failWrite(stream); throw e }
     }
     companion object {
+        const val MAX_COLLECTION_CHARS = 2_000_000
+        private const val MAX_PROFILE_CHARS = 64_000
         fun defaults() = listOf("portrait","landscape").associateWith { PadLayout.default(it) }
 
         fun encodeCollection(collection: LayoutCollection): String {
             require(collection.selected in collection.profiles)
+            require(collection.profiles.size <= 256) { "布局数量不能超过 256 套" }
             val entries = JSONObject()
             collection.profiles.forEach { (name, variants) ->
+                require(name.isNotBlank() && name.length <= 40) { "布局名称应为 1 至 40 个字符" }
                 require(PadLayout.validateVariants(variants) == null) { PadLayout.validateVariants(variants) ?: "无效布局" }
-                entries.put(name, JSONObject(encode(variants)))
+                val encoded = encode(variants)
+                require(encoded.length < MAX_PROFILE_CHARS) { "布局「$name」过大，无法安全保存" }
+                entries.put(name, JSONObject(encoded))
             }
-            return JSONObject().put("version", 4).put("selected", collection.selected).put("profiles", entries).toString()
+            val result = JSONObject().put("version", 4).put("selected", collection.selected).put("profiles", entries).toString()
+            require(result.length < MAX_COLLECTION_CHARS) { "布局集合过大，无法安全保存" }
+            return result
         }
 
         fun decodeCollection(raw: String): LayoutCollection {
+            require(raw.length < MAX_COLLECTION_CHARS) { "布局文件过大" }
             val root = JSONObject(raw)
             return when (root.getInt("version")) {
                 1 -> LayoutCollection("默认五键", mapOf("默认五键" to decode(raw, validate = true)))
                 2, 3, 4 -> {
                     val entries = root.getJSONObject("profiles")
+                    require(entries.length() in 1..256) { "布局数量无效" }
                     val profiles = entries.keys().asSequence().associateWith { name ->
+                        require(name.isNotBlank() && name.length <= 40) { "布局名称无效" }
                         decode(entries.getJSONObject(name).toString(), validate = true)
                     }
                     val selected = root.getString("selected")
@@ -81,7 +101,7 @@ class LayoutRepository(context: Context) {
             }) }
         }.toString()
         fun decode(raw: String, validate: Boolean): Map<String, PadLayout> {
-            require(raw.length < 64_000) { "布局文件过大" }
+            require(raw.length < MAX_PROFILE_CHARS) { "布局文件过大" }
             val root=JSONObject(raw); require(root.getInt("version") in setOf(1, 3, 4)) { "不支持的布局版本" }
             val variants = defaults().keys.associateWith { orientation ->
                 val a=root.getJSONArray(orientation)
