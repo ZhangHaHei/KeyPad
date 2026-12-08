@@ -221,7 +221,9 @@ button.danger { color: #8a3927; border-color: #b48473; }
   width: min(100%,490px); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 9px;
   box-shadow: 0 12px 35px #50372033;
 }
-#connection-sheet .modal-box { width: min(100%,400px); }
+:is(#connection-sheet,#setting-help,#choice-sheet,#editor-leave,#editor-add-sheet,#label-modal,#layout-delete-confirm,#name-modal) .modal-box { width: min(100%,400px); }
+:is(#settings-sheet,#slider-settings,#style-modal) .modal-box { width: min(100%,440px); }
+#choice-sheet.theme-choice .modal-box { width: min(100%,490px); }
 .modal-box > * { flex-shrink: 0; }
 .modal-box h3 { font: bold 23px/1.4 Georgia,serif; }
 .status { color: var(--muted); font-size: 14px; white-space: pre-line; }
