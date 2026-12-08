@@ -53,13 +53,20 @@
       <h3 id="settings-title">设置</h3>
       <h4>外观 · Soft Hardware</h4>
       <label class="setting-row"><span>柔性硬件外观</span><input id="appearance-enabled" type="checkbox" role="switch"></label>
-      <label class="setting-row"><span>主题</span><select id="appearance-theme" aria-label="主题"></select></label>
+      <div class="setting-row"><span>主题</span><select id="appearance-theme" aria-label="主题"></select></div>
       <label class="setting-row"><span>柔和动效</span><input id="appearance-motion" type="checkbox" role="switch"></label>
       <p class="status">手动选色优先，其他控件跟随主题；关闭后恢复布局原有颜色。动效遵循系统减少动态效果设置。</p>
       <h4>触觉反馈</h4>
       <label class="setting-row"><span>普通按键震动</span><input id="key-vibrate" type="checkbox" role="switch"></label>
       <label class="setting-row"><span>滑动手势震动</span><input id="gesture-vibrate" type="checkbox" role="switch"></label>
       <p id="settings-msg" class="layout-msg" role="status"></p>
+    </div>
+  </section>
+
+  <section id="choice-sheet" class="modal" role="dialog" aria-modal="true" aria-labelledby="choice-title" hidden>
+    <div class="modal-box">
+      <h3 id="choice-title"></h3>
+      <div id="choice-options" class="choice-options"></div>
     </div>
   </section>
 
@@ -135,16 +142,16 @@
   <section id="slider-settings" class="modal" role="dialog" aria-modal="true" aria-labelledby="slider-settings-title" hidden>
     <div class="modal-box">
       <h3 id="slider-settings-title">相对滑条设置</h3>
-      <label class="setting-row"><span>方向</span><select id="slider-axis"><option value="vertical">垂直</option><option value="horizontal">水平</option></select></label>
+      <div class="setting-row"><span>方向</span><select id="slider-axis" aria-label="方向"><option value="vertical">垂直</option><option value="horizontal">水平</option></select></div>
       <div id="slider-bindings"></div>
       <label class="setting-row"><span>每步距离 · 逻辑像素</span><input id="slider-step" type="number" min="4" max="128" step="1" inputmode="numeric"></label>
       <button id="slider-step-apply">应用步长</button>
       <label class="setting-row"><span>反转方向</span><input id="slider-invert" type="checkbox" role="switch"></label>
       <label class="setting-row"><span>触发震动</span><input id="slider-haptic" type="checkbox" role="switch"></label>
-      <label class="setting-row"><span>中心图标</span><select id="slider-icon">
+      <div class="setting-row"><span>中心图标</span><select id="slider-icon" aria-label="中心图标">
         <option value="volume">音量</option><option value="scroll">滚动</option><option value="seek">进度</option>
         <option value="choice">切换</option><option value="zoom">缩放</option><option value="adjust">调节</option>
-      </select></label>
+      </select></div>
       <p class="status">位置、尺寸与方向按横竖屏分别保存。映射和其余设置共用。</p>
       <p id="slider-settings-msg" class="layout-msg" role="status"></p>
     </div>

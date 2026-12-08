@@ -5,6 +5,10 @@
 .soft-hardware #controller, .soft-hardware #pad, .soft-hardware #editor-canvas { background-color: var(--sh-background); }
 .soft-hardware button.primary { background: var(--sh-action-face); color: var(--sh-action-ink); border-color: var(--sh-action-edge); box-shadow: 0 3px 0 var(--sh-action-edge), inset 0 1px 0 #ffffff60; }
 .soft-hardware button.primary:active { box-shadow: inset 0 2px 3px #0002; }
+.soft-hardware button:active:not(:disabled) { background-color: var(--sh-action-face); }
+.soft-hardware :is(#editor-grid[aria-pressed="true"],button.active,#layout-list button[aria-current="true"]) {
+  background: var(--sh-action-face); color: var(--sh-action-ink); border-color: var(--sh-action-edge);
+}
 .soft-hardware .brand-key { background: var(--sh-accent); color: var(--sh-accent-ink); box-shadow: 0 3px 0 var(--sh-accent-edge); }
 .soft-hardware .desk-card { border-color: var(--sh-key-edge); box-shadow: 0 4px 0 var(--sh-key-edge), 0 9px 24px #0000000c; }
 .soft-hardware .modal-box input, .soft-hardware #editor-fine select { background: var(--sh-panel); }
@@ -82,7 +86,14 @@
   box-shadow: inset 0 1px 3px #0002;
 }
 .soft-hardware .selected { outline: 3px solid var(--sh-text); outline-offset: -3px; }
-#appearance-theme { max-width: 55%; }
+.soft-hardware .choice-trigger, .soft-hardware .choice-option {
+  background: var(--sh-panel); color: var(--sh-text); border-color: var(--sh-key-edge);
+  box-shadow: 0 2px 0 var(--sh-key-edge), inset 0 1px 0 #ffffff55;
+}
+.soft-hardware .choice-option[aria-current="true"] {
+  border-color: var(--sh-active); box-shadow: 0 2px 0 var(--sh-key-edge), inset 0 0 0 1px var(--sh-active);
+}
+.soft-hardware .choice-option[aria-current="true"]::after { color: var(--sh-text); }
 .swatch[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
 #style-follow-theme { margin-top: 10px; }
 #style-follow-theme[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: -3px; }
