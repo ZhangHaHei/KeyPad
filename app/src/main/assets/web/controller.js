@@ -1,3 +1,39 @@
+// Coordinates are local CSS pixels in an unscaled SVG, just like pointer events.
+const GestureTrace = {
+  start(el, event) {
+    if (!document.documentElement.classList.contains('soft-hardware')) return null;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.classList.add('gesture-trace');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = '<line stroke-width="6" stroke-linecap="round"/><g><circle r="20" fill-opacity=".22" stroke-width="1.2"/><circle r="6"/></g>';
+    el.append(svg);
+    const rect = svg.getBoundingClientRect();
+    const trace = { svg, rect, line: svg.firstElementChild, tip: svg.lastElementChild };
+    this.move(trace, event);
+    trace.line.setAttribute('x1', trace.line.getAttribute('x2'));
+    trace.line.setAttribute('y1', trace.line.getAttribute('y2'));
+    return trace;
+  },
+
+  move(trace, event) {
+    if (!trace) return;
+    const { rect, line, tip } = trace;
+    const x = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+    const y = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+    line.setAttribute('x2', x);
+    line.setAttribute('y2', y);
+    tip.setAttribute('transform', `translate(${x} ${y})`);
+  },
+
+  end(trace, event) {
+    if (!trace) return;
+    if (event.type !== 'pointerup') { trace.svg.remove(); return; }
+    this.move(trace, event);
+    trace.svg.classList.add('releasing');
+    setTimeout(() => trace.svg.remove(), 180);
+  },
+};
+
 // 控制器：渲染按键、处理指针事件、通过桥调用原生 KeyboardEngine。
 const Controller = {
   sessionId: null,
@@ -58,21 +94,20 @@ const Controller = {
         feedback.className = 'gesture-feedback';
         feedback.setAttribute('aria-live', 'polite');
         el.append(feedback);
+        el.addEventListener('pointermove', event => {
+          const touch = this.pointers.get(event.pointerId);
+          if (touch?.el !== el) return;
+          GestureTrace.move(touch.trace, event);
+          if (!touch.trace || this.feedbackVersions.get(el) !== touch.feedbackVersion) return;
+          const direction = this.direction(event.clientX - touch.x, event.clientY - touch.y);
+          this.setGestureDirection(el, b.gestures?.[direction] ? direction : null);
+        });
       } else if (b.kind === 'relative_slider') SliderView.render(el, b);
       else {
         const face = document.createElement('span');
         face.className = 'key-surface';
         face.textContent = b.label;
         el.append(face);
-      }
-      if (b.kind === 'gesture') {
-        for (const name of ['touch-tail', 'touch-halo']) {
-          const mark = document.createElement('i'); mark.className = name;
-          mark.setAttribute('aria-hidden', 'true'); el.append(mark);
-        }
-        el.addEventListener('pointermove', event => {
-          if (this.pointers.has(event.pointerId)) this.trackTouch(el, event);
-        });
       }
       el.dataset.id = b.id;
       el.style.left = (b.x * 100) + '%';
@@ -131,7 +166,7 @@ const Controller = {
             zone.classList.toggle('slider-active', zone.dataset.action === action);
           }
           el.querySelector('.slider-feedback').textContent = result.label || KeyPicker.label(button.slider[action]);
-          resetTimer = setTimeout(() => { if (operation === epoch) reset(); }, 180);
+          resetTimer = setTimeout(() => { if (operation === epoch) reset(); }, 160);
         }).catch(() => {
           if (operation !== epoch || generation !== this.generation) return;
           interaction.stop(); end(); reset();
@@ -184,10 +219,12 @@ const Controller = {
     const sessionId = this.sessionId;
     const feedbackVersion = (this.feedbackVersions.get(el) || 0) + 1;
     this.feedbackVersions.set(el, feedbackVersion);
-    this.pointers.set(e.pointerId, { el, button, x: e.clientX, y: e.clientY, sessionId, feedbackVersion });
+    const touch = { el, button, x: e.clientX, y: e.clientY, sessionId, feedbackVersion };
+    this.pointers.set(e.pointerId, touch);
     if (button.kind === 'gesture') {
-      this.trackTouch(el, e);
+      el.querySelectorAll('.gesture-trace.releasing').forEach(trace => trace.remove());
       this.clearFeedback(el);
+      touch.trace = GestureTrace.start(el, e);
       el.classList.add('tracking');
       return;
     }
@@ -210,7 +247,9 @@ const Controller = {
     this.pointers.delete(e.pointerId);
     const stillTouched = [...this.pointers.values()].some(pointer => pointer.el === touch.el);
     if (touch.button.kind === 'gesture') {
+      GestureTrace.end(touch.trace, e);
       if (!stillTouched) touch.el.classList.remove('tracking');
+      if (this.feedbackVersions.get(touch.el) === touch.feedbackVersion) this.setGestureDirection(touch.el, null);
       const dx = e.clientX - touch.x;
       const dy = e.clientY - touch.y;
       if (e.type !== 'pointerup' || touch.sessionId !== this.sessionId || !this.direction(dx, dy)) {
@@ -222,7 +261,7 @@ const Controller = {
         if (generation !== this.generation || !touch.el.isConnected ||
             this.feedbackVersions.get(touch.el) !== touch.feedbackVersion) return;
         if (result.result === 'ACCEPTED') {
-          touch.el.dataset.directionSymbol = { up: '↑', down: '↓', left: '←', right: '→' }[this.direction(dx, dy)];
+          this.setGestureDirection(touch.el, result.direction);
           this.showFeedback(touch.el, result.label || KeyPicker.label(result.key), true);
         } else this.clearFeedback(touch.el);
         this.resetFeedbackLater(touch.el);
@@ -245,17 +284,17 @@ const Controller = {
   },
 
   clearFeedback(el) {
-    delete el.dataset.directionSymbol;
+    this.setGestureDirection(el, null);
     this.showFeedback(el, '');
-    el.classList.remove('tracking');
   },
 
-  trackTouch(el, event) {
-    const rect = el.getBoundingClientRect();
-    el.style.setProperty('--tail-x', el.style.getPropertyValue('--touch-x') || (event.clientX - rect.left) + 'px');
-    el.style.setProperty('--tail-y', el.style.getPropertyValue('--touch-y') || (event.clientY - rect.top) + 'px');
-    el.style.setProperty('--touch-x', (event.clientX - rect.left) + 'px');
-    el.style.setProperty('--touch-y', (event.clientY - rect.top) + 'px');
+  setGestureDirection(el, direction) {
+    if (el.dataset.direction === (direction || undefined)) return;
+    if (direction) {
+      el.dataset.direction = direction;
+    } else {
+      delete el.dataset.direction;
+    }
   },
 
   resetFeedbackLater(el) {
@@ -268,6 +307,10 @@ const Controller = {
   clearGestureFeedback() {
     for (const timer of this.feedbackTimers.values()) clearTimeout(timer);
     this.feedbackTimers.clear();
-    document.querySelectorAll('#pad .gesture-zone').forEach(el => this.clearFeedback(el));
+    document.querySelectorAll('#pad .gesture-zone').forEach(el => {
+      el.classList.remove('tracking');
+      el.querySelectorAll('.gesture-trace').forEach(trace => trace.remove());
+      this.clearFeedback(el);
+    });
   },
 };
