@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -175,6 +176,14 @@ class MainActivity : Activity() {
             val type = root.getString("type")
             val payload = root.optJSONObject("payload")
             when (type) {
+                "goHome" -> {
+                    require(!controlling && !editing)
+                    replyOk(replyProxy, id, JSONObject())
+                    webView?.post {
+                        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
                 "getStatus" -> {
                     val layout = layouts.current.getValue(orientation())
                     replyOk(replyProxy, id, JSONObject().put("state", connection.state.name).put("detail", connection.detail)
@@ -190,7 +199,10 @@ class MainActivity : Activity() {
                     val saved = prefs.edit().putString("appearance.themeId", safeTheme)
                         .putBoolean("appearance.enabled", args.optBoolean("enabled", prefs.getBoolean("appearance.enabled", true)))
                         .putBoolean("appearance.animationsEnabled", args.optBoolean("animationsEnabled", prefs.getBoolean("appearance.animationsEnabled", true))).commit()
-                    if (saved) replyOk(replyProxy, id, settingsJson()) else replyError(replyProxy, id, "外观保存失败，请重试")
+                    if (saved) {
+                        if (!controlling) applyImmersive(false)
+                        replyOk(replyProxy, id, settingsJson())
+                    } else replyError(replyProxy, id, "外观保存失败，请重试")
                 }
                 "setSettings" -> {
                     val args = requireNotNull(payload)
@@ -920,12 +932,30 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun applyImmersive(immersive: Boolean) {
         val decor = window.decorView
+        val darkBars = prefs.getBoolean("appearance.enabled", true) &&
+            prefs.getString("appearance.themeId", "cream") == "graphite"
+        if (!immersive) {
+            val color = if (prefs.getBoolean("appearance.enabled", true)) {
+                val theme = prefs.getString("appearance.themeId", "cream")?.takeIf {
+                    it in setOf("cream", "candy", "forest", "ocean", "lavender", "graphite")
+                } ?: "cream"
+                runCatching {
+                    val themes = JSONObject(assets.open("web/soft-hardware-themes.json").bufferedReader().use { it.readText() })
+                    Color.parseColor(themes.getJSONObject("themes").getJSONObject(theme).getString("background"))
+                }.getOrDefault(Color.rgb(248, 243, 233))
+            } else Color.rgb(248, 243, 233)
+            window.statusBarColor = color
+            window.navigationBarColor = color
+            if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(!immersive)
             decor.windowInsetsController?.let { controller ->
-                val appearance = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                val appearance = if (darkBars) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                     WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                controller.setSystemBarsAppearance(appearance, appearance)
+                val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                controller.setSystemBarsAppearance(appearance, mask)
                 if (immersive) {
                     controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                     controller.hide(WindowInsets.Type.systemBars())
@@ -936,7 +966,7 @@ class MainActivity : Activity() {
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            else if (darkBars) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         }
         webView?.requestApplyInsets()
     }
