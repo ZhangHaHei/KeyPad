@@ -212,7 +212,7 @@ async function refreshStatus() {
     if (document.getElementById('editor').hidden)
       document.getElementById('editor-name').textContent = s.layoutName;
     document.getElementById('key-count').textContent = s.keyCount + ' 个按键';
-    document.getElementById('start-label').textContent = connected ? (s.keyCount ? '进入控制器' : '添加第一个按键') : '连接电脑';
+    document.getElementById('start-label').textContent = connected ? (s.keyCount ? '进入控制器' : '添加第一个按键') : '连接设备';
     document.getElementById('disconnect').hidden = !connected;
     document.getElementById('enable').hidden = ['READY','CONNECTING','CONNECTED','DISCONNECTING'].includes(s.state);
     const enter = document.getElementById('enter-controller');

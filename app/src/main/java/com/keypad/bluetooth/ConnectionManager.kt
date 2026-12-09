@@ -137,7 +137,7 @@ class ConnectionManager(private val context: Context, private val changed: () ->
                         }
                         BluetoothProfile.STATE_CONNECTING -> {
                             if (host == null || host == device) {
-                                host = device; set(State.CONNECTING, "正在连接电脑…")
+                                host = device; set(State.CONNECTING, "正在连接设备…")
                                 timeout(State.CONNECTING, "连接超时：请在两端删除旧配对，再保持 KeyPad 打开，从 Windows 重新添加手机", 45_000)
                             }
                         }
