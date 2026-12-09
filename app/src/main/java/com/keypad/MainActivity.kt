@@ -1028,7 +1028,7 @@ class MainActivity : Activity() {
         val decor = window.decorView
         val darkBars = prefs.getBoolean("appearance.enabled", true) &&
             prefs.getString("appearance.themeId", "cream") == "graphite"
-        if (!immersive) {
+        run {
             val color = if (prefs.getBoolean("appearance.enabled", true)) {
                 val theme = prefs.getString("appearance.themeId", "cream")?.takeIf {
                     it in setOf("cream", "candy", "forest", "ocean", "lavender", "graphite")
@@ -1041,7 +1041,12 @@ class MainActivity : Activity() {
             // The WebView paints the background behind both system bars and landscape cutouts.
             window.statusBarColor = if (Build.VERSION.SDK_INT >= 30) Color.TRANSPARENT else color
             window.navigationBarColor = if (Build.VERSION.SDK_INT >= 30) Color.TRANSPARENT else color
-            if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+            if (Build.VERSION.SDK_INT >= 29) {
+                window.isNavigationBarContrastEnforced = false
+                window.isStatusBarContrastEnforced = false
+            }
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
         }
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
@@ -1052,7 +1057,8 @@ class MainActivity : Activity() {
                     WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
                 controller.setSystemBarsAppearance(appearance, mask)
                 if (immersive) {
-                    controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    // Ordinary bars retain the transparent window background when revealed.
+                    controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
                     controller.hide(WindowInsets.Type.systemBars())
                 } else controller.show(WindowInsets.Type.systemBars())
             }
