@@ -236,8 +236,8 @@ button.danger { color: #8a3927; border-color: #b48473; }
 .modal-box input:not([role="switch"]) { caret-color: var(--clay); }
 .choice-trigger { min-width: 112px; max-width: 60%; display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
 .choice-trigger::after { content: '⌄'; font-size: 1.2em; line-height: .8; }
-#appearance-theme + .choice-trigger { justify-content: center; text-align: center; }
-#appearance-theme + .choice-trigger::after { content: none; }
+:is(#appearance-theme,#slider-axis,#slider-icon) + .choice-trigger { justify-content: center; text-align: center; }
+:is(#appearance-theme,#slider-axis,#slider-icon) + .choice-trigger::after { content: none; }
 .choice-options { display: grid; gap: 9px; padding: 4px 0; }
 .choice-option { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 12px; text-align: left; border-radius: 16px; }
 .choice-option[aria-current="true"] { border-color: var(--sage); background: var(--soft); box-shadow: inset 0 0 0 1px var(--sage); }

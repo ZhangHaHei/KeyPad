@@ -165,7 +165,7 @@ const Controller = {
           for (const zone of el.querySelectorAll('.slider-zone')) {
             zone.classList.toggle('slider-active', zone.dataset.action === action);
           }
-          el.querySelector('.slider-feedback').textContent = result.label || KeyPicker.label(button.slider[action]);
+          el.querySelector('.slider-feedback').textContent = SliderView.symbol(button.slider, action);
           resetTimer = setTimeout(() => { if (operation === epoch) reset(); }, 160);
         }).catch(() => {
           if (operation !== epoch || generation !== this.generation) return;
