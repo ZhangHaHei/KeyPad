@@ -568,8 +568,8 @@ class MainActivity : Activity() {
                         val width = if (config.axis == "vertical") .18f else .60f
                         val height = if (config.axis == "vertical") .60f else .18f
                         val (x, y) = freeSpot(state.layout, width, height)
-                        val label = mapOf("volume" to "Volume", "scroll" to "Scroll", "seek" to "Seek",
-                            "choice" to "Choice", "zoom" to "Zoom", "custom" to "Relative Slider").getValue(preset)
+                        val label = mapOf("volume" to "音量", "scroll" to "文档滚动", "seek" to "视频进度",
+                            "choice" to "选项切换", "zoom" to "图片缩放", "custom" to "相对滑条").getValue(preset)
                         PadKey(controlId, label, "", x, y, width, height, kind = "relative_slider", slider = config)
                     }
                     changeEditor {

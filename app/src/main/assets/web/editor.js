@@ -40,10 +40,29 @@ const KeyPicker = {
 
 const SliderView = {
   icons: { volume: '♫', scroll: '↕', seek: '↔', choice: '⇄', zoom: '⌕', adjust: '⇅' },
+  names: { volume: '音量', scroll: '文档滚动', seek: '视频进度', choice: '选项切换', zoom: '图片缩放', adjust: '调节' },
+  symbols: {
+    volume: { positive: '+', negative: '−' },
+    scroll: { positive: '↑', negative: '↓' },
+    seek: { positive: '→', negative: '←' },
+    choice: { positive: '→', negative: '←' },
+    zoom: { positive: '+', negative: '−' },
+    adjust: { positive: '+', negative: '−' },
+  },
+  symbol(slider, action) {
+    if (action === 'center') return this.icons[slider.icon] || '●';
+    return this.symbols[slider.icon]?.[action] || (action === 'positive' ? '+' : '−');
+  },
+  displayName(button) {
+    const fallback = this.names[button.slider.icon] || '相对滑条';
+    return button.label && !/[A-Za-z]/.test(button.label) ? button.label : fallback;
+  },
   render(el, button) {
     const slider = button.slider;
     el.classList.add('relative-slider');
     el.classList.toggle('axis-horizontal', slider.axis === 'horizontal');
+    const name = this.displayName(button);
+    el.setAttribute('aria-label', name.endsWith('滑条') ? name : name + '滑条');
     const firstAction = slider.axis === 'horizontal' ? 'negative' : 'positive';
     const lastAction = firstAction === 'positive' ? 'negative' : 'positive';
     for (const original of [firstAction, 'center', lastAction]) {
@@ -54,13 +73,10 @@ const SliderView = {
       if (original === 'center') {
         const icon = document.createElement('span');
         icon.className = 'slider-icon';
-        icon.textContent = this.icons[slider.icon] || '';
-        const name = document.createElement('span');
-        name.className = 'edit-key-label';
-        name.textContent = button.label;
-        zone.append(icon, name);
+        icon.textContent = this.symbol(slider, action);
+        zone.append(icon);
       } else {
-        zone.textContent = slider[action] ? KeyPicker.label(slider[action]) : action === 'positive' ? '+' : '−';
+        zone.textContent = this.symbol(slider, action);
       }
       el.appendChild(zone);
     }
@@ -192,7 +208,9 @@ const Editor = {
     for (const id of ['editor-setkey', 'editor-setlabel', 'editor-style', 'editor-delete'])
       document.getElementById(id).disabled = !selected;
     const key = this.buttons.find(button => button.id === this.selectedId);
-    document.getElementById('editor-selection').textContent = key ? '已选：' + key.label : '点选控件编辑 · 横竖屏位置和尺寸分别保存';
+    document.getElementById('editor-selection').textContent = key
+      ? '已选：' + (key.kind === 'relative_slider' ? SliderView.displayName(key) : key.label)
+      : '点选控件编辑 · 横竖屏位置和尺寸分别保存';
     const kind = this.buttons.find(button => button.id === this.selectedId)?.kind;
     document.getElementById('editor-setkey').textContent = kind === 'gesture' ? '手势映射' : kind === 'relative_slider' ? '滑条设置' : '改映射';
   },
@@ -362,7 +380,7 @@ const Editor = {
   renderSliderSettings() {
     const control = this.buttons.find(button => button.id === this.selectedId);
     if (!control?.slider) return;
-    document.getElementById('slider-settings-title').textContent = control.label + ' · 滑条设置';
+    document.getElementById('slider-settings-title').textContent = SliderView.displayName(control) + ' · 滑条设置';
     const slider = control.slider;
     document.getElementById('slider-axis').value = slider.axis;
     document.getElementById('slider-step').value = slider.step;
@@ -379,7 +397,8 @@ const Editor = {
       const name = document.createElement('span');
       name.textContent = label;
       const bind = document.createElement('button');
-      bind.textContent = slider[action] ? KeyPicker.label(slider[action]) : '选择按键';
+      bind.textContent = SliderView.symbol(slider, action);
+      bind.setAttribute('aria-label', label + (slider[action] ? '已设置，点按更换按键' : '未设置，点按选择按键'));
       bind.dataset.sliderAction = action;
       bind.addEventListener('click', () => KeyPicker.open(key => this.setSlider({ [action]: key })));
       const clear = document.createElement('button');
@@ -463,8 +482,9 @@ const Editor = {
 
   setLabel() {
     if (!this.selectedId) { this.setMsg('请先点选一个按键'); return; }
-    const cur = document.querySelector(`.edit-key[data-id="${this.selectedId}"] .edit-key-label`);
-    this.promptText(cur ? cur.textContent : '', label => Bridge.call('editorSetLabel', { id: this.selectedId, label })
+    const current = this.buttons.find(button => button.id === this.selectedId);
+    const currentLabel = current?.kind === 'relative_slider' ? SliderView.displayName(current) : current?.label || '';
+    this.promptText(currentLabel, label => Bridge.call('editorSetLabel', { id: this.selectedId, label })
       .then(r => this.render(r.buttons)).catch(e => this.setMsg(e.message)));
   },
 
