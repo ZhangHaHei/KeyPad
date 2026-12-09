@@ -1,6 +1,6 @@
 let pollTimer = null;
 let connectionState = '';
-let currentKeyCount = 0;
+let currentHasMappings = false;
 let statusRequest = 0;
 const Modal = {
   stack: [],
@@ -198,7 +198,7 @@ async function refreshStatus() {
     if (request !== statusRequest) return;
     const previousState = connectionState;
     connectionState = s.state;
-    currentKeyCount = s.keyCount;
+    currentHasMappings = s.hasMappings;
     const connected = s.state === 'CONNECTED';
     if (!connected && !document.getElementById('controller').hidden) await Controller.exit();
     const label = stateLabels[s.state] || s.state;
@@ -206,14 +206,15 @@ async function refreshStatus() {
     document.getElementById('connection-label').textContent = label;
     document.getElementById('connection-chip').classList.toggle('connected', connected);
     const warning = document.getElementById('home-warning');
-    warning.textContent = s.layoutWarning || '';
-    warning.hidden = !s.layoutWarning;
+    if (s.layoutWarning) { warning.textContent = s.layoutWarning; warning.hidden = false; }
     document.getElementById('current-layout').textContent = s.layoutName;
     if (document.getElementById('editor').hidden)
       document.getElementById('editor-name').textContent = s.layoutName;
-    document.getElementById('key-count').textContent = s.keyCount + ' 个按键';
-    document.getElementById('start-label').textContent = connected ? (s.keyCount ? '进入控制器' : '添加第一个按键') : '连接设备';
+    document.getElementById('key-count').textContent = s.keyCount + ' 个控件';
+    document.getElementById('start-label').textContent = connected ? (s.hasMappings ? '进入控制器' : '配置控件') : '连接设备';
     document.getElementById('disconnect').hidden = !connected;
+    document.getElementById('list-devices').disabled = s.state !== 'READY';
+    document.getElementById('discoverable').disabled = !['READY','CONNECTED'].includes(s.state);
     document.getElementById('enable').hidden = ['READY','CONNECTING','CONNECTED','DISCONNECTING'].includes(s.state);
     const enter = document.getElementById('enter-controller');
     if (enter) enter.disabled = ['REGISTERING','CONNECTING','DISCONNECTING'].includes(s.state);
@@ -319,7 +320,7 @@ document.getElementById('enter-controller').addEventListener('click', () => {
   if (connectionState !== 'CONNECTED') {
     openConnection();
     if (connectionState === 'READY' && document.getElementById('devices').hidden) toggleDevices();
-  } else if (currentKeyCount === 0) Editor.enter();
+  } else if (!currentHasMappings) Editor.enter();
   else Controller.enter();
 });
 document.getElementById('edit-layout').addEventListener('click', () => Editor.enter());
@@ -368,7 +369,7 @@ document.addEventListener('touchstart', event => {
     return;
   }
   const touch = event.changedTouches[0];
-  if (touch.clientY >= window.innerHeight - 40)
+  if (event.target === document.getElementById('home') && document.documentElement.scrollHeight <= window.innerHeight + 1 && touch.clientY >= window.innerHeight - 40)
     homeSwipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
 }, { passive: true });
 document.addEventListener('touchmove', event => {
@@ -394,6 +395,7 @@ function handleOrientationChange() {
   const o = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
   if (o === currentOrientation) return;
   currentOrientation = o;
+  if (Modal.top() === 'choice-sheet') Modal.close('choice-sheet');
   if (!document.getElementById('controller').hidden) Controller.enter();
   else if (!document.getElementById('editor').hidden) Editor.enter(true);
 }

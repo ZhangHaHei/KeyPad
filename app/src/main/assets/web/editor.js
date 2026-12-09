@@ -12,7 +12,9 @@ const KeyPicker = {
     return this.keys;
   },
   label(name) { return this.keys?.find(key => key.name === name)?.label || name.replaceAll('_', ' '); },
-  async open(callback) {
+  async open(callback, current = null, symbolsOnly = false) {
+    this.current = current;
+    this.symbolsOnly = symbolsOnly;
     this.callback = callback;
     document.getElementById('key-search').value = '';
     Modal.open('key-picker');
@@ -29,7 +31,8 @@ const KeyPicker = {
     const matches = (this.keys || []).filter(key => (key.label + ' ' + key.name.replaceAll('_', ' ')).toLowerCase().includes(query));
     for (const key of matches) {
       const button = document.createElement('button');
-      button.textContent = key.label;
+      button.textContent = this.symbolsOnly ? SliderView.keySymbol(key.name) : key.label;
+      button.setAttribute('aria-current', String(key.name === this.current));
       button.dataset.key = key.name;
       button.addEventListener('click', () => { Modal.close('key-picker'); this.callback(key.name); });
       list.appendChild(button);
@@ -41,18 +44,17 @@ const KeyPicker = {
 const SliderView = {
   icons: { volume: '♫', scroll: '↕', seek: '↔', choice: '⇄', zoom: '⌕', adjust: '⇅' },
   names: { volume: '音量', scroll: '文档滚动', seek: '视频进度', choice: '选项切换', zoom: '图片缩放', adjust: '调节' },
-  symbols: {
-    volume: { positive: '+', negative: '−' },
-    scroll: { positive: '↑', negative: '↓' },
-    seek: { positive: '→', negative: '←' },
-    choice: { positive: '→', negative: '←' },
-    zoom: { positive: '+', negative: '−' },
-    adjust: { positive: '+', negative: '−' },
+  keySymbol(key) {
+    if (!key) return '—';
+    const symbols = { VOLUME_UP: '+', VOLUME_DOWN: '−', MUTE: '⊘', WHEEL_UP: '↑', WHEEL_DOWN: '↓',
+      ARROW_UP: '↑', ARROW_DOWN: '↓', ARROW_LEFT: '←', ARROW_RIGHT: '→', SPACE: '␣', ENTER: '↵',
+      BACKSPACE: '⌫', DELETE: '⌦', ESC: '⎋', TAB: '⇥', SHIFT: '⇧', CTRL: '⌃', ALT: '⌥', WIN: '⊞' };
+    if (symbols[key]) return symbols[key];
+    const label = KeyPicker.label(key);
+    if (!/[A-Za-z]/.test(label)) return label;
+    return '⌨ ' + String((KeyPicker.keys || []).findIndex(item => item.name === key) + 1).padStart(3, '0');
   },
-  symbol(slider, action) {
-    if (action === 'center') return this.icons[slider.icon] || '●';
-    return this.symbols[slider.icon]?.[action] || (action === 'positive' ? '+' : '−');
-  },
+  symbol(slider, action) { return this.keySymbol(slider[action]); },
   displayName(button) {
     const fallback = this.names[button.slider.icon] || '相对滑条';
     return button.label && !/[A-Za-z]/.test(button.label) ? button.label : fallback;
@@ -73,7 +75,7 @@ const SliderView = {
       if (original === 'center') {
         const icon = document.createElement('span');
         icon.className = 'slider-icon';
-        icon.textContent = this.symbol(slider, action);
+        icon.textContent = this.icons[slider.icon] || '●';
         zone.append(icon);
       } else {
         zone.textContent = this.symbol(slider, action);
@@ -104,8 +106,10 @@ const Editor = {
       document.getElementById('editor-name').textContent = r.layoutName;
       document.getElementById('editor-orientation').textContent = r.orientation === 'landscape' ? '横屏布局' : '竖屏布局';
       this.selectedId = preserveSelection && r.buttons.some(button => button.id === this.selectedId) ? this.selectedId : null;
+      await KeyPicker.load();
       this.render(r.buttons);
       this.setMsg('');
+      document.getElementById('home-warning').hidden = true;
       document.getElementById('home').hidden = true;
       document.getElementById('editor').hidden = false;
     } catch (e) {
@@ -185,10 +189,26 @@ const Editor = {
       canvas.appendChild(el);
     });
     this.applySelection();
+    this.renderControlList();
+    Bridge.call('editorDirty').then(state => { document.getElementById('editor-undo').disabled = !state.canUndo; }).catch(() => {});
+
     this.markConflicts();
+    if (!document.getElementById('slider-settings').hidden) this.renderSliderSettings();
     if (!document.getElementById('style-modal').hidden) {
       if (this.currentKey()) this.refreshStyle();
       else Modal.close('style-modal');
+    }
+  },
+
+  renderControlList() {
+    const list = document.getElementById('editor-control-list');
+    list.replaceChildren();
+    for (const control of this.buttons) {
+      const button = document.createElement('button');
+      button.textContent = control.kind === 'relative_slider' ? SliderView.displayName(control) : control.label;
+      button.setAttribute('aria-current', String(control.id === this.selectedId));
+      button.onclick = () => { this.selectedId = control.id; this.applySelection(); this.renderControlList(); };
+      list.append(button);
     }
   },
 
@@ -208,6 +228,7 @@ const Editor = {
     for (const id of ['editor-setkey', 'editor-setlabel', 'editor-style', 'editor-delete'])
       document.getElementById(id).disabled = !selected;
     const key = this.buttons.find(button => button.id === this.selectedId);
+    document.getElementById('editor-delete').textContent = key?.kind && key.kind !== 'key' ? '删除双屏控件' : '删除当前屏控件';
     document.getElementById('editor-selection').textContent = key
       ? '已选：' + (key.kind === 'relative_slider' ? SliderView.displayName(key) : key.label)
       : '点选控件编辑 · 横竖屏位置和尺寸分别保存';
@@ -296,6 +317,7 @@ const Editor = {
     for (const field of ['x', 'y', 'width', 'height']) el.dataset[field] = button[field];
     this.place(el);
     this.markConflicts();
+    Bridge.call('editorDirty').then(state => { document.getElementById('editor-undo').disabled = !state.canUndo; }).catch(() => {});
   },
 
   showStepLabels() {
@@ -322,7 +344,7 @@ const Editor = {
   },
 
   async undo() { const r = await Bridge.call('editorUndo'); this.render(r.buttons); },
-  async reset() { const r = await Bridge.call('editorReset'); this.render(r.buttons); },
+  async reset() { Modal.open('editor-reset-confirm'); },
 
   toggleGrid() {
     this.snap = !this.snap;
@@ -380,7 +402,7 @@ const Editor = {
   renderSliderSettings() {
     const control = this.buttons.find(button => button.id === this.selectedId);
     if (!control?.slider) return;
-    document.getElementById('slider-settings-title').textContent = SliderView.displayName(control) + ' · 滑条设置';
+    document.getElementById('slider-settings-title').textContent = SliderView.displayName(control) + ' · ' + (this.orientation === 'landscape' ? '横屏' : '竖屏');
     const slider = control.slider;
     document.getElementById('slider-axis').value = slider.axis;
     document.getElementById('slider-step').value = slider.step;
@@ -400,7 +422,7 @@ const Editor = {
       bind.textContent = SliderView.symbol(slider, action);
       bind.setAttribute('aria-label', label + (slider[action] ? '已设置，点按更换按键' : '未设置，点按选择按键'));
       bind.dataset.sliderAction = action;
-      bind.addEventListener('click', () => KeyPicker.open(key => this.setSlider({ [action]: key })));
+      bind.addEventListener('click', () => KeyPicker.open(key => this.setSlider({ [action]: key }), slider[action], true));
       const clear = document.createElement('button');
       clear.textContent = '清空';
       clear.setAttribute('aria-label', '清空' + label + '映射');
@@ -468,7 +490,7 @@ const Editor = {
   removeKey() {
     if (!this.selectedId) { this.setMsg('请先点选一个按键'); return; }
     Bridge.call('editorRemove', { id: this.selectedId })
-      .then(r => { this.selectedId = null; this.render(r.buttons); })
+      .then(r => { this.selectedId = null; this.render(r.buttons); this.setMsg('已删除，可点撤销恢复'); })
       .catch(e => this.setMsg(e.message));
   },
 
@@ -571,6 +593,10 @@ document.getElementById('editor-cancel').addEventListener('click', () => window.
 document.getElementById('editor-preview').addEventListener('click', () => Editor.togglePreview(true));
 document.getElementById('editor-preview-exit').addEventListener('click', () => Editor.togglePreview(false));
 document.getElementById('editor-undo').addEventListener('click', () => Editor.undo());
+document.getElementById('editor-reset-yes').addEventListener('click', async () => {
+  try { const r = await Bridge.call('editorReset'); Modal.close('editor-reset-confirm'); Editor.render(r.buttons); Editor.setMsg('已重置，可点撤销恢复'); }
+  catch (e) { document.getElementById('editor-reset-msg').textContent = e.message; }
+});
 document.getElementById('editor-reset').addEventListener('click', () => Editor.reset());
 document.getElementById('editor-grid').addEventListener('click', () => Editor.toggleGrid());
 document.getElementById('fine-mode').addEventListener('change', () => Editor.showStepLabels());

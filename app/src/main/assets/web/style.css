@@ -280,3 +280,13 @@ button.danger { color: #8a3927; border-color: #b48473; }
   .modal:not([hidden]) > .modal-box { animation: settle .16s ease-out; }
   @keyframes settle { from { opacity: .55; transform: translateY(6px); } }
 }
+
+/* Editor actions stay ahead of optional adjustments on narrow landscape screens. */
+.editor-tools details summary { min-height: 44px; padding: 12px 2px; cursor: pointer; color: var(--muted); }
+.editor-tools details[open] { padding-bottom: 8px; }
+#editor-control-list { max-height: 180px; overflow: auto; }
+#editor-control-list button[aria-current="true"], #key-picker-list button[aria-current="true"] { outline: 2px solid var(--clay); outline-offset: -2px; }
+#editor.previewing .edit-key-handle, #editor.previewing .gesture-zone > .edit-key-label, #editor.previewing .gesture-hint { display: none; }
+#editor.previewing #editor-canvas { background-image: none; }
+.soft-hardware button.danger, .soft-hardware #editor-conflicts { color: var(--sh-text); }
+#editor-reset-confirm .modal-box { width: min(100%,400px); }

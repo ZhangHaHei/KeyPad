@@ -63,7 +63,7 @@ class MainActivity : Activity() {
     private class SliderTouch(val token: Long, val pointer: Int, val pulses: MutableSet<Int> = mutableSetOf())
     private val sliderTouches = mutableMapOf<String, SliderTouch>()
     private val pendingSliderTouches = mutableSetOf<SliderTouch>()
-    private var lastSliderTrigger = -100L
+    private val lastSliderTrigger = mutableMapOf<String, Long>()
     private val prefs by lazy { getSharedPreferences("keypad", MODE_PRIVATE) }
     private val vibrator by lazy { getSystemService(Vibrator::class.java) }
     private var keyVibrate = false
@@ -195,7 +195,11 @@ class MainActivity : Activity() {
                     val layout = layouts.current.getValue(orientation())
                     replyOk(replyProxy, id, JSONObject().put("state", connection.state.name).put("detail", connection.detail)
                         .put("vibrate", keyVibrate).put("keyCount", layout.buttons.size).put("layoutName", layouts.selected)
-                        .put("layoutWarning", layoutRepository.warning ?: ""))
+                        .put("layoutWarning", layoutRepository.warning ?: "")
+                        .put("hasMappings", layout.buttons.any { button ->
+                            button.kind == "key" || button.gestures.isNotEmpty() ||
+                                button.slider?.let { it.positive.isNotEmpty() || it.negative.isNotEmpty() || it.center.isNotEmpty() } == true
+                        }))
                 }
                 "getSettings" -> replyOk(replyProxy, id, settingsJson())
                 "setAppearance" -> {
@@ -244,9 +248,19 @@ class MainActivity : Activity() {
                     val address = payload?.optString("address", "") ?: ""
                     val device = connection.pairedDevices().firstOrNull { it.address == address }
                     if (device == null) replyError(replyProxy, id, "未找到该设备")
-                    else { connection.connect(device); replyOk(replyProxy, id, JSONObject()) }
+                    else {
+                        require(connection.state == ConnectionManager.State.READY) { "请先启用蓝牙并等待设备就绪" }
+                        prefs.edit().putBoolean("autoReconnect", true).apply()
+                        connection.connect(device)
+                        replyOk(replyProxy, id, JSONObject())
+                    }
                 }
-                "disconnect" -> { connection.disconnect(); replyOk(replyProxy, id, JSONObject()) }
+                "disconnect" -> {
+                    autoReconnectPending = false
+                    prefs.edit().putBoolean("autoReconnect", false).apply()
+                    connection.disconnect()
+                    replyOk(replyProxy, id, JSONObject())
+                }
                 "setVibrate" -> {
                     val enabled = payload?.optBoolean("enabled", false) ?: false
                     if (persistSettings(enabled, gestureVibrate)) replyOk(replyProxy, id, JSONObject())
@@ -254,7 +268,7 @@ class MainActivity : Activity() {
                 }
                 "openController" -> {
                     cancelSliderTouches()
-                    lastSliderTrigger = -100L
+                    lastSliderTrigger.clear()
                     val direction = orientation()
                     val layout = layouts.current.getValue(direction)
                     if (layout.buttons.isEmpty()) {
@@ -377,11 +391,11 @@ class MainActivity : Activity() {
                                 result.put("accepted", steps)
                                 if (config?.haptic == true) vibrate()
                             }
-                        } else if (usage != null && usage !in connection.engine.pressedUsages && now - lastSliderTrigger >= 100) {
+                        } else if (usage != null && usage !in connection.engine.pressedUsages && now - (lastSliderTrigger[controlId] ?: -100L) >= 100) {
                             val pulse = connection.engine.beginPulse(token, "slider:$controlId:$action")
                             result.put("result", pulse.result.name).put("label", KeyCatalog.displayLabel(key))
                             pulse.pointer?.let { pointer ->
-                                lastSliderTrigger = now
+                                lastSliderTrigger[controlId] = now
                                 touch.pulses.add(pointer)
                                 pendingSliderTouches.add(touch)
                                 result.put("accepted", 1)
@@ -443,7 +457,7 @@ class MainActivity : Activity() {
                     applyImmersive(enabled)
                     replyOk(replyProxy, id, JSONObject())
                 }
-                "editorDirty" -> replyOk(replyProxy, id, JSONObject().put("dirty", editorDirty()))
+                "editorDirty" -> replyOk(replyProxy, id, JSONObject().put("dirty", editorDirty()).put("canUndo", editorHistory.isNotEmpty()))
                 "editorBeginDrag" -> {
                     val keyId = payload?.optString("id", "") ?: ""
                     val direction = payload!!.getString("orientation")
@@ -835,8 +849,8 @@ class MainActivity : Activity() {
     private fun uniqueProfileName(name: String, profiles: Map<String, Map<String, PadLayout>>): String {
         if (name !in profiles) return name
         var n = 2
-        while ("$name ($n)" in profiles) n++
-        return "$name ($n)"
+        while ("${name.take(40 - " ($n)".length)} ($n)" in profiles) n++
+        return "${name.take(40 - " ($n)".length)} ($n)"
     }
 
     private fun persist(next: LayoutCollection): Boolean = try {
@@ -858,7 +872,7 @@ class MainActivity : Activity() {
     }
 
     private fun maybeAutoReconnect() {
-        if (!autoReconnectPending) return
+        if (!autoReconnectPending || !resumed) return
         if (connection.state != ConnectionManager.State.READY) return
         autoReconnectPending = false
         val addr = prefs.getString("lastDevice", null) ?: return
@@ -1169,7 +1183,7 @@ class MainActivity : Activity() {
         webView?.onResume()
         resumed = true
         connection.onResume()
-        autoReconnectPending = prefs.getString("lastDevice", null) != null
+        autoReconnectPending = prefs.getBoolean("autoReconnect", true) && prefs.getString("lastDevice", null) != null
         maybeAutoReconnect()
         resumeInput()
     }

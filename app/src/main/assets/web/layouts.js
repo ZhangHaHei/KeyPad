@@ -36,23 +36,20 @@ const Layouts = {
     this.pickTemplate(template =>
       this.promptName('新建布局 · ' + template, name =>
         Bridge.call('createLayout', { name, template })
-          .then(() => { this.msg('已创建'); this.refresh(); refreshStatus(); })
-          .catch(e => this.msg(e.message))));
+          .then(() => { this.msg('已创建'); this.refresh(); refreshStatus(); })));
   },
 
   copy() {
     this.promptName('复制布局', name =>
       Bridge.call('copyLayout', { name })
-        .then(() => { this.msg('已复制'); this.refresh(); refreshStatus(); })
-        .catch(e => this.msg(e.message)));
+        .then(() => { this.msg('已复制'); this.refresh(); refreshStatus(); }));
   },
 
   rename() {
     Bridge.call('listLayouts').then(r =>
       this.promptName('重命名布局', name =>
         Bridge.call('renameLayout', { name })
-          .then(() => { this.msg('已重命名'); this.refresh(); refreshStatus(); })
-          .catch(e => this.msg(e.message)), r.selected));
+          .then(() => { this.msg('已重命名'); this.refresh(); refreshStatus(); }), r.selected));
   },
 
   async remove() {
@@ -110,7 +107,14 @@ const Layouts = {
     const input = document.getElementById('name-input');
     input.value = initial || '';
     Modal.open('name-modal');
-    document.getElementById('name-ok').onclick = () => { Modal.close('name-modal'); callback(input.value.trim()); };
+    document.getElementById('name-msg').textContent = '';
+    document.getElementById('name-ok').onclick = async () => {
+      const button = document.getElementById('name-ok');
+      button.disabled = true;
+      try { await callback(input.value.trim()); Modal.close('name-modal'); }
+      catch (error) { document.getElementById('name-msg').textContent = error.message; }
+      finally { button.disabled = false; }
+    };
     document.getElementById('name-cancel').onclick = () => { Modal.close('name-modal'); };
   },
 };

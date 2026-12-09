@@ -20,7 +20,7 @@
 }
 .soft-hardware :where(.key-surface,.edit-key:not(.gesture-zone):not(.relative-slider) > .edit-key-label) {
   position: absolute; inset: 0 0 5px; width: auto; height: auto; display: grid; place-items: center;
-  border-radius: inherit; padding: 5px; background: var(--control-face, var(--sh-key-face)); color: var(--control-ink, var(--sh-key-ink));
+  border-radius: inherit; padding: 5px; background: color-mix(in srgb, var(--control-face, var(--sh-key-face)) calc(var(--control-opacity,1) * 100%), var(--paper)); color: var(--control-ink, var(--sh-key-ink));
   border: 1px solid #ffffff99;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control-edge, var(--sh-key-edge)) 42%, transparent), inset 0 1px 2px #ffffff55;
   transition: transform 130ms ease-out, box-shadow 100ms; pointer-events: none;
@@ -38,7 +38,7 @@
   box-shadow: 0 1px 0 var(--control-edge, var(--sh-key-edge)), inset 0 0 0 1px color-mix(in srgb, var(--control-edge, var(--sh-key-edge)) 42%, transparent), inset 0 2px 5px #0002;
 }
 .soft-hardware .gesture-zone {
-  background: radial-gradient(circle, var(--control-edge, var(--sh-gesture-rim)) .65px, transparent .85px) 0 0 / 12px 12px, var(--control-face, var(--sh-gesture-face)) !important;
+  background: radial-gradient(circle, var(--control-edge, var(--sh-gesture-rim)) .65px, transparent .85px) 0 0 / 12px 12px, color-mix(in srgb, var(--control-face, var(--sh-gesture-face)) calc(var(--control-opacity,1) * 100%), var(--paper)) !important;
   color: var(--control-ink, var(--sh-gesture-ink)) !important; outline: none;
   border: 2px solid var(--control-edge, var(--sh-gesture-rim)); box-shadow: inset 0 2px 5px #0002, inset 0 0 0 3px #ffffff40;
 }
@@ -63,7 +63,7 @@
 .soft-hardware [data-direction="down"] .gesture-feedback { --direction-arrow: '↓'; bottom: 5px; left: 50%; transform: translateX(-50%); }
 .soft-hardware [data-direction="left"] .gesture-feedback { --direction-arrow: '←'; left: 5px; top: 50%; transform: translateY(-50%); }
 .soft-hardware [data-direction="right"] .gesture-feedback { --direction-arrow: '→'; right: 5px; top: 50%; transform: translateY(-50%); }
-.soft-hardware .relative-slider { background: var(--control-face, var(--sh-slider-face)) !important; color: var(--control-ink, var(--sh-slider-ink)) !important; box-shadow: inset 0 -4px 0 var(--control-edge, var(--sh-slider-edge)), inset 0 1px 0 #ffffff80; border: 1px solid var(--control-edge, var(--sh-slider-edge)); }
+.soft-hardware .relative-slider { background: color-mix(in srgb, var(--control-face, var(--sh-slider-face)) calc(var(--control-opacity,1) * 100%), var(--paper)) !important; color: var(--control-ink, var(--sh-slider-ink)) !important; box-shadow: inset 0 -4px 0 var(--control-edge, var(--sh-slider-edge)), inset 0 1px 0 #ffffff80; border: 1px solid var(--control-edge, var(--sh-slider-edge)); }
 .soft-hardware .slider-zone { flex-direction: column; gap: 3px; }
 .soft-hardware .slider-zone.slider-center { border: 0; }
 .soft-hardware .slider-zone:not(.slider-center)::after {
