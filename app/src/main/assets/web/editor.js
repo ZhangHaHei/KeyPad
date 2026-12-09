@@ -228,7 +228,11 @@ const Editor = {
     for (const id of ['editor-setkey', 'editor-setlabel', 'editor-style', 'editor-delete'])
       document.getElementById(id).disabled = !selected;
     const key = this.buttons.find(button => button.id === this.selectedId);
-    document.getElementById('editor-delete').textContent = key?.kind && key.kind !== 'key' ? '删除双屏控件' : '删除当前屏控件';
+    const deleteScope = document.getElementById('editor-delete-scope');
+    deleteScope.hidden = !key;
+    deleteScope.textContent = key?.kind && key.kind !== 'key'
+      ? '删除会同时移除横竖屏中的该控件'
+      : '删除仅作用于当前屏幕方向';
     document.getElementById('editor-selection').textContent = key
       ? '已选：' + (key.kind === 'relative_slider' ? SliderView.displayName(key) : key.label)
       : '点选控件编辑 · 横竖屏位置和尺寸分别保存';
