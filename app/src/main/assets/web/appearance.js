@@ -74,11 +74,27 @@ const ControlStyle = {
     el.style.borderRadius = button.corner >= 1 ? '9999px' : (button.corner * 80) + 'px';
     el.style.background = button.color;
     el.style.color = keyInk(button.color);
-    el.style.opacity = button.opacity;
+    el.style.opacity = 1;
+    el.style.setProperty('--control-opacity', button.opacity);
+    el.style.background = `color-mix(in srgb, ${button.color} ${button.opacity * 100}%, transparent)`;
     if (button.customColor) {
       el.style.setProperty('--control-face', button.color);
       el.style.setProperty('--control-ink', Appearance.readableInk(keyInk(button.color), button.color));
       el.style.setProperty('--control-edge', '#' + [1,3,5].map(index => Math.round(parseInt(button.color.slice(index,index+2),16)*.72).toString(16).padStart(2,'0')).join(''));
+    }
+    if (button.opacity < 1) {
+      const theme = Appearance.settings.enabled ? Appearance.themes[Appearance.settings.themeId] : null;
+      const face = button.customColor || !theme ? button.color :
+        theme[button.kind === 'gesture' ? 'gestureFace' : button.kind === 'relative_slider' ? 'sliderFace' : 'keyFace'];
+      const background = theme?.background || '#e9dfcd';
+      const blended = '#' + [1,3,5].map(index => {
+        const value = parseInt(face.slice(index,index+2),16) * button.opacity +
+          parseInt(background.slice(index,index+2),16) * (1-button.opacity);
+        return Math.round(value).toString(16).padStart(2,'0');
+      }).join('');
+      el.style.setProperty('--control-ink', Appearance.readableInk(keyInk(blended), blended));
+      el.style.color = keyInk(blended);
+      el.style.background = blended;
     }
   },
 };

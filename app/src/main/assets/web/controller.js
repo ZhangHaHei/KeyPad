@@ -50,14 +50,16 @@ const Controller = {
       if (generation !== this.generation) return;
       this.sessionId = c.sessionId;
       this.render(c.buttons);
+      document.getElementById('home-warning').hidden = true;
       document.getElementById('home').hidden = true;
       document.getElementById('controller').hidden = false;
     } catch (e) {
       if (generation !== this.generation) return;
       document.getElementById('controller').hidden = true;
       document.getElementById('home').hidden = false;
-      openConnection();
-      document.getElementById('status').textContent = '无法进入控制器：' + e.message;
+      const warning = document.getElementById('home-warning');
+      warning.textContent = '无法进入控制器：' + e.message;
+      warning.hidden = false;
     }
   },
 
