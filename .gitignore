@@ -8,3 +8,7 @@ captures/
 __pycache__/
 *.py[cod]
 *.log
+*.jks
+*.keystore
+*.p12
+release-signing.properties
