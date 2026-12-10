@@ -128,7 +128,7 @@ AGP 8.13 支持 JDK 17、Gradle 8.13 和最高 API 36.1，参见 [Android Gradle
 | Kotlin/JVM 编译环境 | 就绪 | JDK 17 已验证 |
 | Android SDK 编译资源 | 就绪 | API 36 与 Build Tools 已安装 |
 | ADB 命令 | 就绪 | 仅在便携会话中保证使用新版 |
-| Android APK 构建 | 就绪 | `scripts/build.bat` 通过 assembleDebug + testDebugUnitTest + lintDebug |
+| Android APK 构建 | 就绪 | `scripts/build.bat` 默认执行 assembleRelease + testReleaseUnitTest + lintRelease；设置 `KEYPAD_VARIANT=debug` 可切换本地调试构建 |
 | USB 真机调试 | 已授权 | 小米 15（ADB 型号 24129PN74C），Android 17 / API 37 |
 | Bluetooth HID 真机验证 | 已验证 | HID 注册 READY；Windows 已连接并接收输入（0.3.0） |
 | Windows 蓝牙主机测试 | 基础条件就绪 | 电脑蓝牙适配器状态正常 |
@@ -168,6 +168,8 @@ adb logcat
 ```
 
 仓库 `scripts/` 中的 `build.bat`、`install.bat`、`preview.bat` 分别封装了构建、安装启动和本地预览的完整流程。
+
+正式签名与默认正式版打包方式见 [Release-Build.md](Release-Build.md)。发布密钥保存在本机用户目录，不提交到 Git。
 
 ## 9. 后续验证
 
