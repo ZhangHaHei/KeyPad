@@ -25,19 +25,35 @@ const KeyPicker = {
     } catch (e) { document.getElementById('key-picker-msg').textContent = e.message; }
   },
   render() {
-    const query = document.getElementById('key-search').value.trim().toLowerCase().replaceAll('_', ' ');
+    const query = document.getElementById('key-search').value;
     const list = document.getElementById('key-picker-list');
     list.replaceChildren();
-    const matches = (this.keys || []).filter(key => (key.label + ' ' + key.name.replaceAll('_', ' ')).toLowerCase().includes(query));
-    for (const key of matches) {
-      const button = document.createElement('button');
-      button.textContent = this.symbolsOnly ? SliderView.keySymbol(key.name) : key.label;
-      button.setAttribute('aria-current', String(key.name === this.current));
-      button.dataset.key = key.name;
-      button.addEventListener('click', () => { Modal.close('key-picker'); this.callback(key.name); });
-      list.appendChild(button);
+    const groups = KeyChoices.groups(this.keys || [], query);
+    for (const group of groups) {
+      const section = document.createElement('section');
+      section.className = 'key-picker-group';
+      const heading = document.createElement('h4');
+      heading.id = 'key-group-' + group.id;
+      heading.textContent = group.title;
+      section.setAttribute('aria-labelledby', heading.id);
+      const grid = document.createElement('div');
+      grid.className = 'key-picker-grid';
+      for (const key of group.keys) {
+        const button = document.createElement('button');
+        button.textContent = this.symbolsOnly ? SliderView.keySymbol(key.name) : key.label;
+        button.setAttribute('aria-label', key.label);
+        button.setAttribute('aria-current', String(key.name === this.current));
+        button.dataset.key = key.name;
+        button.addEventListener('click', () => { Modal.close('key-picker'); this.callback(key.name); });
+        grid.appendChild(button);
+      }
+      section.append(heading, grid);
+      list.appendChild(section);
     }
-    document.getElementById('key-picker-msg').textContent = matches.length ? '' : '没有匹配的按键';
+    const exact = KeyChoices.exactMatches(this.keys || [], query);
+    const shifted = KeyChoices.shiftedAction(query);
+    document.getElementById('key-picker-msg').textContent = exact.length ? '已匹配，点按下方按键即可设置' :
+      groups.length ? '' : shifted ? '该字符需要组合键：' + shifted.split('+').map(key=>this.label(key)).join(' + ') : '没有匹配的按键，请尝试键名';
   },
 };
 
@@ -50,9 +66,7 @@ const SliderView = {
       ARROW_UP: '↑', ARROW_DOWN: '↓', ARROW_LEFT: '←', ARROW_RIGHT: '→', SPACE: '␣', ENTER: '↵',
       BACKSPACE: '⌫', DELETE: '⌦', ESC: '⎋', TAB: '⇥', SHIFT: '⇧', CTRL: '⌃', ALT: '⌥', WIN: '⊞' };
     if (symbols[key]) return symbols[key];
-    const label = KeyPicker.label(key);
-    if (!/[A-Za-z]/.test(label)) return label;
-    return '⌨ ' + String((KeyPicker.keys || []).findIndex(item => item.name === key) + 1).padStart(3, '0');
+    return KeyPicker.label(key);
   },
   symbol(slider, action) { return this.keySymbol(slider[action]); },
   displayName(button) {
@@ -112,8 +126,10 @@ const Editor = {
       document.getElementById('home-warning').hidden = true;
       document.getElementById('home').hidden = true;
       document.getElementById('editor').hidden = false;
+      return true;
     } catch (e) {
       document.getElementById('status').textContent = '无法打开编辑器：' + e.message;
+      return false;
     }
   },
 
@@ -129,7 +145,11 @@ const Editor = {
       this.previewing = false;
       document.getElementById('editor').classList.remove('previewing');
       document.getElementById('editor-preview-exit').hidden = true;
-      finish();
+      if (this.returnToController) {
+        this.returnToController = false;
+        document.getElementById('editor').hidden = true;
+        await ControlDock.returnFromEditor();
+      } else finish();
     } catch (e) { this.setMsg(e.message); }
   },
 
@@ -160,7 +180,8 @@ const Editor = {
       el.dataset.opacity = b.opacity;
       el.dataset.customColor = String(!!b.customColor);
       ControlStyle.apply(el, b);
-      if (b.kind === 'relative_slider') SliderView.render(el, b);
+      if (b.kind === 'touchpad') TouchpadView.render(el, b, true);
+      else if (b.kind === 'relative_slider') SliderView.render(el, b);
       else {
         const label = document.createElement('span');
         label.className = 'edit-key-label';
@@ -194,6 +215,7 @@ const Editor = {
 
     this.markConflicts();
     if (!document.getElementById('slider-settings').hidden) this.renderSliderSettings();
+    if (!document.getElementById('touchpad-settings').hidden) this.renderTouchpadSettings();
     if (!document.getElementById('style-modal').hidden) {
       if (this.currentKey()) this.refreshStyle();
       else Modal.close('style-modal');
@@ -232,11 +254,11 @@ const Editor = {
       ? '已选：' + (key.kind === 'relative_slider' ? SliderView.displayName(key) : key.label)
       : '点选控件编辑 · 横竖屏位置和尺寸分别保存';
     const kind = this.buttons.find(button => button.id === this.selectedId)?.kind;
-    document.getElementById('editor-setkey').textContent = kind === 'gesture' ? '手势映射' : kind === 'relative_slider' ? '滑条设置' : '改映射';
+    document.getElementById('editor-setkey').textContent = kind === 'gesture' ? '手势映射' : ['chord','macro'].includes(kind) ? '动作设置' : kind === 'touchpad' ? '触控板设置' : kind === 'relative_slider' ? '滑条设置' : '改映射';
   },
 
   markConflicts() {
-    const keys = [...document.querySelectorAll('#editor-canvas .edit-key:not(.gesture-zone):not(.relative-slider)')];
+    const keys = [...document.querySelectorAll('#editor-canvas .edit-key:not(.gesture-zone):not(.relative-slider):not(.touchpad)')];
     const rects = keys.map(el => {
       const { x, y, width, height } = el.dataset;
       return { x: +x, y: +y, width: +width, height: +height };
@@ -390,6 +412,46 @@ const Editor = {
     Modal.open('slider-presets');
   },
 
+  async addTouchpad(copy = false) {
+    try {
+      const r = await Bridge.call(copy ? 'editorCopyTouchpad' : 'editorAddTouchpad', { id: this.selectedId });
+      this.selectedId = r.selectedId; this.render(r.buttons);
+      if (copy) Modal.close('touchpad-settings');
+      this.openTouchpad();
+    } catch (error) {
+      if (copy) document.getElementById('touchpad-settings-msg').textContent = error.message;
+      else this.setMsg(error.message);
+    }
+  },
+  openTouchpad() {
+    Modal.open('touchpad-settings');
+    document.getElementById('touchpad-settings-msg').textContent = '';
+    this.renderTouchpadSettings();
+  },
+  renderTouchpadSettings() {
+    const control = this.currentKey();
+    if (!control?.touchpad) { Modal.close('touchpad-settings'); return; }
+    document.getElementById('touchpad-settings-title').textContent = control.label;
+    for (const [key,value] of Object.entries(control.touchpad)) {
+      const input = document.querySelector('#touchpad-settings [data-touchpad-setting="'+key+'"]');
+      if (!input) continue;
+      if (input.type === 'checkbox') input.checked = value; else input.value = value;
+    }
+    const canvas = document.getElementById('editor-canvas').getBoundingClientRect();
+    const small = control.width * canvas.width < 180 || control.height * canvas.height < (control.touchpad.showMouseButtons ? 180 : 120);
+    document.getElementById('touchpad-size-warning').hidden = !small;
+    if (typeof TouchpadSettings !== 'undefined') TouchpadSettings.refresh();
+  },
+  async setTouchpad(changes) {
+    const control = this.currentKey();
+    if (!control?.touchpad) return;
+    const message = document.getElementById('touchpad-settings-msg');
+    try {
+      const r = await Bridge.call('editorSetTouchpad', { id: control.id, config: changes });
+      message.textContent = ''; this.render(r.buttons);
+    } catch (error) { message.textContent = error.message; this.renderTouchpadSettings(); }
+  },
+
   async openSlider() {
     Modal.open('slider-settings');
     document.getElementById('slider-settings-msg').textContent = '';
@@ -419,7 +481,7 @@ const Editor = {
       name.textContent = label;
       const bind = document.createElement('button');
       bind.textContent = SliderView.symbol(slider, action);
-      bind.setAttribute('aria-label', label + (slider[action] ? '已设置，点按更换按键' : '未设置，点按选择按键'));
+      bind.setAttribute('aria-label', label + (slider[action] ? '：' + KeyPicker.label(slider[action]) + '，点按更换按键' : '未设置，点按选择按键'));
       bind.dataset.sliderAction = action;
       bind.addEventListener('click', () => KeyPicker.open(key => this.setSlider({ [action]: key }), slider[action], true));
       const clear = document.createElement('button');
@@ -497,6 +559,8 @@ const Editor = {
     if (!this.selectedId) { this.setMsg('请先点选一个按键'); return; }
     if (this.buttons.find(button => button.id === this.selectedId)?.kind === 'gesture') { this.openGestures(); return; }
     if (this.buttons.find(button => button.id === this.selectedId)?.kind === 'relative_slider') { this.openSlider(); return; }
+    if (this.currentKey()?.kind === 'touchpad') { this.openTouchpad(); return; }
+    if (['chord','macro'].includes(this.currentKey()?.kind)) { ActionEditor.open(this.currentKey().kind,this.currentKey()); return; }
     this.pickKey(key => Bridge.call('editorSetKey', { id: this.selectedId, key })
       .then(r => this.render(r.buttons)).catch(e => this.setMsg(e.message)));
   },
@@ -514,6 +578,7 @@ const Editor = {
   },
 
   openStyle() {
+    if (this.currentKey()?.kind === 'touchpad') { this.openTouchpad(); return; }
     if (!this.selectedId) { this.setMsg('请先点选一个按键'); return; }
     const key = this.currentKey();
     if (!key) return;
@@ -556,7 +621,10 @@ const Editor = {
     const el = document.querySelector(`.edit-key[data-id="${this.selectedId}"]`);
     if (!el) return null;
     return {
+      ...this.buttons.find(button => button.id === this.selectedId),
       id: el.dataset.id,
+      x: +el.dataset.x, y: +el.dataset.y,
+      width: +el.dataset.width, height: +el.dataset.height,
       color: el.dataset.color,
       corner: parseFloat(el.dataset.corner),
       opacity: parseFloat(el.dataset.opacity),
@@ -605,6 +673,14 @@ Editor.showStepLabels();
 document.getElementById('editor-add').addEventListener('click', () => Modal.open('editor-add-sheet'));
 document.getElementById('editor-add-key').addEventListener('click', () => { Modal.close('editor-add-sheet'); Editor.addKey(); });
 document.getElementById('editor-add-gesture').addEventListener('click', () => { Modal.close('editor-add-sheet'); Editor.addGesture(); });
+document.getElementById('editor-add-touchpad').addEventListener('click', () => { Modal.close('editor-add-sheet'); Editor.addTouchpad(); });
+document.querySelectorAll('#touchpad-settings input[type=checkbox]').forEach(input => {
+  input.addEventListener('change', () => Editor.setTouchpad({ [input.dataset.touchpadSetting]: input.checked }));
+});
+document.getElementById('touchpad-apply').addEventListener('click', () => Editor.setTouchpad({
+  pointerSensitivity: Number(document.querySelector('[data-touchpad-setting=pointerSensitivity]').value),
+  scrollStepDp: Number(document.querySelector('[data-touchpad-setting=scrollStepDp]').value),
+}));
 document.getElementById('editor-add-slider').addEventListener('click', () => { Modal.close('editor-add-sheet'); Editor.pickSliderPreset(); });
 document.getElementById('slider-axis').addEventListener('change', event => Editor.setSlider({ axis: event.target.value }));
 document.getElementById('slider-invert').addEventListener('change', event => Editor.setSlider({ invert: event.target.checked }));
@@ -619,6 +695,14 @@ document.getElementById('slider-step-apply').addEventListener('click', () => {
   Editor.setSlider({ step });
 });
 document.getElementById('key-search').addEventListener('input', () => KeyPicker.render());
+document.getElementById('key-search').addEventListener('keydown', event => {
+  if (event.isComposing || event.keyCode === 229 || event.currentTarget.value) return;
+  const key = { Enter: 'ENTER', Backspace: 'BACKSPACE', Tab: 'TAB' }[event.key];
+  if (!key) return;
+  event.preventDefault();
+  event.currentTarget.value = KeyPicker.label(key);
+  KeyPicker.render();
+});
 document.getElementById('editor-delete').addEventListener('click', () => Editor.removeKey());
 document.getElementById('editor-setkey').addEventListener('click', () => Editor.setKey());
 document.getElementById('editor-setlabel').addEventListener('click', () => Editor.setLabel());

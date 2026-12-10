@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 180" width="340" height="180">
+
+<rect width="340" height="180" rx="16" fill="#eae7dc"/>
+<rect x="100" y="29" width="150" height="130" rx="23" fill="#b5aa8f"/>
+<rect x="100" y="21" width="150" height="130" rx="23" fill="#f3e7cd" stroke="#fff5df"/>
+<text x="175" y="40" font-size="10" letter-spacing="3" text-anchor="middle" fill="#958365">SPACE</text>
+<path d="M141 150 V88 Q141 57 175 57 Q209 57 209 88 V150Z" fill="#859c77"/>
+<path d="M148 150 V88 Q148 65 175 65 Q202 65 202 88 V150Z" fill="#b9c9a9"/>
+<path d="M175 67 V149" stroke="#96ac86"/>
+<circle cx="190" cy="111" r="3.5" fill="#7d8e6f"/>
+<rect x="217" y="82" width="22" height="26" rx="5" fill="#d6c6a2"/>
+<rect x="221" y="86" width="14" height="18" rx="3" fill="#f9e8a9"/>
+<g transform="translate(70 133)">
+<ellipse cx="0" cy="12" rx="23" ry="17" fill="#eee4cf" stroke="#c4b59a"/>
+<circle cx="14" cy="-1" r="13" fill="#f5ebd7"/>
+<circle cx="7" cy="-13" r="7" fill="#dfbdae" stroke="#f5ebd7" stroke-width="3"/>
+<circle cx="19" cy="-13" r="7" fill="#dfbdae" stroke="#f5ebd7" stroke-width="3"/>
+<circle cx="19" cy="-2" r="1.8" fill="#77745e"/>
+<path d="M20 10 L45 -13" stroke="#c1af93" stroke-width="5" stroke-linecap="round"/>
+<path d="M-20 15 Q-38 20 -36 4" stroke="#c1af93" fill="none" stroke-width="2"/>
+</g>
+<g fill="none" stroke="#b19f7c" stroke-width="1.5" stroke-linecap="round">
+<path d="M116 107 L126 103 M116 115 L129 115 M120 124 L129 128"/>
+</g>
+<text x="59" y="63" font-size="13" fill="#95896f" transform="rotate(-8 59 63)">咚、咚。</text>
+<text x="267" y="64" font-size="11" fill="#849475">有人吗？</text>
+</svg>

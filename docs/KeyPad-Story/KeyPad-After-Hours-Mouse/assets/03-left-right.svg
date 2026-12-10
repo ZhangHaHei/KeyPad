@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 183" width="340" height="183">
+
+<rect width="340" height="183" rx="16" fill="#e9e5d9"/>
+<rect x="13" y="11" width="126" height="38" rx="11" fill="#faf3e3"/>
+<path d="M65 47 L76 60 L86 47" fill="#faf3e3"/>
+<text x="76" y="34" font-size="11" text-anchor="middle" fill="#8c7156">选这个吧！</text>
+<rect x="196" y="10" width="132" height="48" rx="11" fill="#faf3e3"/>
+<path d="M247 55 L258 67 L266 55" fill="#faf3e3"/>
+<text x="262" y="30" font-size="10" text-anchor="middle" fill="#7b7790">等等，还有别的</text>
+<text x="262" y="44" font-size="10" text-anchor="middle" fill="#7b7790">选项呢……</text>
+<rect x="37" y="68" width="128" height="95" rx="24" fill="#b98061"/>
+<rect x="37" y="60" width="128" height="95" rx="24" fill="#e6a783" stroke="#f2c6a8"/>
+<rect x="175" y="68" width="128" height="95" rx="24" fill="#a397b8"/>
+<rect x="175" y="60" width="128" height="95" rx="24" fill="#cfc3df" stroke="#e8deef"/>
+<text x="101" y="84" font-size="11" letter-spacing="2" text-anchor="middle" fill="#966342">LEFT</text>
+<text x="239" y="84" font-size="11" letter-spacing="2" text-anchor="middle" fill="#87739d">RIGHT</text>
+<circle cx="88" cy="108" r="3" fill="#8b6047"/>
+<circle cx="114" cy="108" r="3" fill="#8b6047"/>
+<path d="M91 119 Q101 135 111 119Z" fill="#a67051"/>
+<circle cx="226" cy="108" r="2.6" fill="#85739a"/>
+<circle cx="252" cy="108" r="2.6" fill="#85739a"/>
+<path d="M235 125 Q239 121 243 125" stroke="#85739a" stroke-width="1.6" fill="none"/>
+<rect x="267" y="112" width="58" height="56" rx="6" fill="#f5f0e4" stroke="#b9b3a4"/>
+<text x="296" y="126" font-size="8" text-anchor="middle" fill="#817f72">打开</text>
+<text x="296" y="142" font-size="8" text-anchor="middle" fill="#817f72">再想想</text>
+<text x="296" y="158" font-size="8" text-anchor="middle" fill="#817f72">其他选项</text>
+</svg>

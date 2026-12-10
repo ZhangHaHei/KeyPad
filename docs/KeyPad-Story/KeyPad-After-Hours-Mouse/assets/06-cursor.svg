@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 169" width="340" height="169">
+
+<rect width="340" height="169" rx="16" fill="#354453"/>
+<path d="M0 139 Q75 106 144 139 T340 121 V169 H0Z" fill="#485b65"/>
+<path d="M0 150 Q89 130 175 150 T340 138 V169 H0Z" fill="#526b69"/>
+<circle cx="258" cy="43" r="24" fill="#d9d4b4" opacity=".07"/>
+<path d="M260 20 A22 22 0 1 0 278 53 A21 21 0 0 1 260 20" fill="#eee1ba"/>
+<path d="M47 33 h4 M49 31 v4" stroke="#e2d8b8" opacity=".7" stroke-width="1.2" stroke-linecap="round"/>
+<path d="M100 60 h4 M102 58 v4" stroke="#e2d8b8" opacity=".7" stroke-width="1.2" stroke-linecap="round"/>
+<path d="M163 20 h4 M165 18 v4" stroke="#e2d8b8" opacity=".7" stroke-width="1.2" stroke-linecap="round"/>
+<path d="M212 69 h4 M214 67 v4" stroke="#e2d8b8" opacity=".7" stroke-width="1.2" stroke-linecap="round"/>
+<path d="M308 33 h4 M310 31 v4" stroke="#e2d8b8" opacity=".7" stroke-width="1.2" stroke-linecap="round"/>
+<g transform="translate(145 113) rotate(-24)">
+<path d="M-19 -32 L-19 29 L-3 14 L9 37 L20 31 L8 8 L30 5Z" fill="#1f303c" opacity=".4" transform="translate(2 5)"/>
+<path d="M-19 -32 L-19 29 L-3 14 L9 37 L20 31 L8 8 L30 5Z" fill="#efe7ce" stroke="#bcbda9" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M-13 -6 Q-9 -2 -5 -6 M2 0 Q6 4 10 0" stroke="#8b8974" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+</g>
+<text x="170" y="157" font-size="10" letter-spacing="2" fill="#c3ceca" text-anchor="middle">NOWHERE TO GO TONIGHT</text>
+</svg>

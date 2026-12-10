@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "open": {"durationMs": 220, "translateYDp": -32, "easing": "cubic-bezier(0.2, 0.75, 0.25, 1)"},
+  "close": {"durationMs": 180, "translateYDp": -32, "easing": "cubic-bezier(0.4, 0, 1, 1)"},
+  "layoutEnter": {"durationMs": 160, "translateYDp": 3, "easing": "ease-out"},
+  "cardPress": {"durationMs": 90, "scale": 0.98},
+  "scrim": {"opacity": 0.22, "blurDp": 0},
+  "reduceMotion": {"durationMs": 0, "translateYDp": 0}
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 173" width="340" height="173">
+<rect width="340" height="173" rx="16" fill="#eae6da"/>
+<rect x="22" y="16" width="128" height="42" rx="11" fill="#f8f3e6"/>
+<path d="M87 56 L97 67 L105 55" fill="#f8f3e6"/>
+<text x="86" y="33" text-anchor="middle" font-size="10" fill="#756e5b">想那么多干嘛？</text>
+<text x="86" y="47" text-anchor="middle" font-size="10" fill="#756e5b">发送就好了！</text>
+<rect x="190" y="16" width="128" height="42" rx="11" fill="#f8f3e6"/>
+<path d="M236 55 L245 67 L253 55" fill="#f8f3e6"/>
+<text x="254" y="33" text-anchor="middle" font-size="10" fill="#756e5b">等等……</text>
+<text x="254" y="47" text-anchor="middle" font-size="10" fill="#756e5b">再检查一遍。</text><rect x="23" y="83" width="126" height="70" rx="15" fill="#91a583"/><rect x="23" y="76" width="126" height="70" rx="15" fill="#c3d2b6" stroke="#fff" stroke-opacity=".5"/><text x="86.0" y="93" text-anchor="middle" font-size="10" font-weight="600" fill="#637b57">ENTER</text><circle cx="74.0" cy="115" r="2.5" fill="#637b57"/><circle cx="98.0" cy="115" r="2.5" fill="#637b57"/>
+<rect x="191" y="83" width="126" height="70" rx="15" fill="#a69ab9"/><rect x="191" y="76" width="126" height="70" rx="15" fill="#d3c8e2" stroke="#fff" stroke-opacity=".5"/><text x="254.0" y="93" text-anchor="middle" font-size="10" font-weight="600" fill="#89769f">BACKSPACE</text><circle cx="242.0" cy="115" r="2.5" fill="#89769f"/><circle cx="266.0" cy="115" r="2.5" fill="#89769f"/>
+<path d="M81 125 Q86 132 91 125 M247 129 Q254 123 261 129" stroke="#747b68" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+</svg>

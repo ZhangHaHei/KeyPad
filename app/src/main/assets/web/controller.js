@@ -42,17 +42,26 @@ const Controller = {
   feedbackTimers: new Map(),
   feedbackVersions: new WeakMap(),
   sliderControls: new Set(),
+  touchpadControls: new Set(),
 
-  async enter() {
+  async enter({ paused = false } = {}) {
+    this.suspend();
+    this.entering = true;
     const generation = ++this.generation;
     try {
-      const [c] = await Promise.all([Bridge.call('openController'), KeyPicker.load().catch(() => [])]);
+      const [c, settings] = await Promise.all([Bridge.call('openController', { paused }), Bridge.call('getSettings'), KeyPicker.load().catch(() => [])]);
       if (generation !== this.generation) return;
       this.sessionId = c.sessionId;
+      this.mouseSupported = c.mouseSupported !== false;
+      this.layoutId = c.layoutId; this.layoutName = c.layoutName;
+      ControlDock.configure(settings);
       this.render(c.buttons);
       document.getElementById('home-warning').hidden = true;
       document.getElementById('home').hidden = true;
       document.getElementById('controller').hidden = false;
+      document.getElementById('pad').inert = paused;
+      ControlDock.entered(c, paused);
+      return true;
     } catch (e) {
       if (generation !== this.generation) return;
       document.getElementById('controller').hidden = true;
@@ -60,11 +69,13 @@ const Controller = {
       const warning = document.getElementById('home-warning');
       warning.textContent = '无法进入控制器：' + e.message;
       warning.hidden = false;
-    }
+      return false;
+    } finally { this.entering = false; }
   },
 
   suspend() {
     this.generation++;
+    this.destroyTouchpads();
     this.destroySliderControls();
     this.sessionId = null;
     this.pointers.clear();
@@ -73,6 +84,7 @@ const Controller = {
   },
 
   async exit() {
+    ControlDock.reset();
     this.suspend();
     await Bridge.call('closeController');
     document.getElementById('controller').hidden = true;
@@ -81,6 +93,7 @@ const Controller = {
   },
 
   render(buttons) {
+    this.destroyTouchpads();
     this.destroySliderControls();
     this.pointers.clear();
     this.clearGestureFeedback();
@@ -104,7 +117,8 @@ const Controller = {
           const direction = this.direction(event.clientX - touch.x, event.clientY - touch.y);
           this.setGestureDirection(el, b.gestures?.[direction] ? direction : null);
         });
-      } else if (b.kind === 'relative_slider') SliderView.render(el, b);
+      } else if (b.kind === 'touchpad') TouchpadView.render(el, b);
+      else if (b.kind === 'relative_slider') SliderView.render(el, b);
       else {
         const face = document.createElement('span');
         face.className = 'key-surface';
@@ -117,7 +131,8 @@ const Controller = {
       el.style.width = (b.width * 100) + '%';
       el.style.height = (b.height * 100) + '%';
       ControlStyle.apply(el, b);
-      if (b.kind === 'relative_slider') this.attachSlider(el, b);
+      if (b.kind === 'touchpad') this.touchpadControls.add(TouchpadView.attach(el, b, this));
+      else if (b.kind === 'relative_slider') this.attachSlider(el, b);
       else {
         el.addEventListener('pointerdown', (e) => this.down(e, b, el));
         el.addEventListener('pointerup', (e) => this.up(e));
@@ -126,6 +141,21 @@ const Controller = {
       }
       pad.appendChild(el);
     });
+  },
+
+  localMouseButtons() {
+    let bits = 0;
+    for (const pointer of this.pointers.values()) {
+      if (pointer.button.key === 'MOUSE_LEFT') bits |= 1;
+      if (pointer.button.key === 'MOUSE_RIGHT') bits |= 2;
+    }
+    for (const pad of this.touchpadControls) bits |= pad.buttons;
+    return bits;
+  },
+  updateMouseVisuals() { for (const pad of this.touchpadControls) pad.sync(); },
+  destroyTouchpads() {
+    for (const pad of this.touchpadControls) pad.destroy();
+    this.touchpadControls.clear();
   },
 
   destroySliderControls() {
@@ -223,6 +253,7 @@ const Controller = {
     this.feedbackVersions.set(el, feedbackVersion);
     const touch = { el, button, x: e.clientX, y: e.clientY, sessionId, feedbackVersion };
     this.pointers.set(e.pointerId, touch);
+    this.updateMouseVisuals();
     if (button.kind === 'gesture') {
       el.querySelectorAll('.gesture-trace.releasing').forEach(trace => trace.remove());
       this.clearFeedback(el);
@@ -231,6 +262,7 @@ const Controller = {
       return;
     }
     el.classList.add('pressed');
+    if (button.kind === 'macro') return;
     Bridge.call('pointerDown', { sessionId, pointerId: e.pointerId, buttonId: button.id }).then(r => {
       if (sessionId !== this.sessionId || !this.pointers.has(e.pointerId)) return;
       if (r.result !== 'ACCEPTED') this.up(e);
@@ -247,6 +279,7 @@ const Controller = {
     const touch = this.pointers.get(e.pointerId);
     if (!touch) return;
     this.pointers.delete(e.pointerId);
+    this.updateMouseVisuals();
     const stillTouched = [...this.pointers.values()].some(pointer => pointer.el === touch.el);
     if (touch.button.kind === 'gesture') {
       GestureTrace.end(touch.trace, e);
@@ -275,6 +308,11 @@ const Controller = {
       return;
     }
     if (!stillTouched) touch.el.classList.remove('pressed');
+    if (touch.button.kind === 'macro') {
+      if (e.type === 'pointerup' && touch.sessionId === this.sessionId && Math.hypot(e.clientX-touch.x,e.clientY-touch.y)<=12)
+        Bridge.call('macroInput',{sessionId:touch.sessionId,buttonId:touch.button.id}).catch(()=>{});
+      return;
+    }
     Bridge.call('pointerUp', { sessionId: touch.sessionId, pointerId: e.pointerId });
   },
 

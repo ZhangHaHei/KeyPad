@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 192" width="340" height="192">
+<rect width="340" height="192" rx="16" fill="#eae6da"/>
+<rect x="18" y="22" width="43" height="43" rx="9" fill="#bfb298"/><rect x="18" y="17" width="43" height="43" rx="9" fill="#f7eed9"/><text x="39.5" y="43" text-anchor="middle" font-size="16" fill="#897b60">C</text>
+<rect x="83" y="22" width="43" height="43" rx="9" fill="#bfb298"/><rect x="83" y="17" width="43" height="43" rx="9" fill="#f7eed9"/><text x="104.5" y="43" text-anchor="middle" font-size="16" fill="#897b60">V</text>
+<rect x="213" y="22" width="43" height="43" rx="9" fill="#bfb298"/><rect x="213" y="17" width="43" height="43" rx="9" fill="#f7eed9"/><text x="234.5" y="43" text-anchor="middle" font-size="16" fill="#897b60">B</text>
+<rect x="278" y="22" width="43" height="43" rx="9" fill="#bfb298"/><rect x="278" y="17" width="43" height="43" rx="9" fill="#f7eed9"/><text x="299.5" y="43" text-anchor="middle" font-size="16" fill="#897b60">N</text>
+<rect x="36" y="83" width="268" height="88" rx="14" fill="#b1a58d"/>
+<rect x="39" y="87" width="262" height="77" rx="11" fill="#6e7a63"/>
+<rect x="52" y="96" width="236" height="64" rx="7" fill="#a5b197"/>
+<rect x="69" y="111" width="55" height="39" rx="5" fill="#e9d9b7"/>
+<path d="M66 113 L96 93 L127 113" fill="#bb8f70" stroke="#a77e60" stroke-width="1.5" stroke-linejoin="round"/>
+<rect x="91" y="127" width="12" height="23" rx="3" fill="#a68a66"/>
+<rect x="76" y="119" width="10" height="11" rx="2" fill="#f6e8b0"/>
+<rect x="109" y="119" width="9" height="11" rx="2" fill="#f6e8b0"/>
+<path d="M146 151 V116 M146 135 Q128 131 130 120 Q145 120 146 135 M146 128 Q163 114 169 124 Q163 135 146 128" fill="#789266" stroke="#71895e" stroke-width="1.5"/>
+<rect x="135" y="146" width="23" height="10" rx="3" fill="#c69978"/>
+<ellipse cx="203" cy="143" rx="25" ry="11" fill="#b9c6ac"/>
+<ellipse cx="203" cy="138" rx="19" ry="11" fill="#f1e9d2"/>
+<circle cx="217" cy="131" r="10" fill="#f1e9d2"/>
+<ellipse cx="213" cy="121" rx="3" ry="9" fill="#f1e9d2"/>
+<ellipse cx="221" cy="121" rx="3" ry="9" fill="#f1e9d2"/>
+<path d="M218 132 Q221 135 224 132" stroke="#827c68" stroke-width="1.2" fill="none"/>
+<circle cx="265" cy="108" r="8" fill="#f1dfa2"/>
+<rect x="36" y="69" width="268" height="25" rx="10" fill="#f7edd5" stroke="#fff7e5"/>
+<text x="170" y="85" font-size="10" letter-spacing="4" fill="#8d8065" text-anchor="middle">SPACE</text>
+</svg>

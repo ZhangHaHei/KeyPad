@@ -1,6 +1,8 @@
 package com.keypad.layout
 
+import com.keypad.keyboard.ActionStep
 import com.keypad.keyboard.KeyCatalog
+import com.keypad.keyboard.TouchpadAction
 import kotlin.math.round
 
 data class RelativeSliderConfig(
@@ -18,11 +20,30 @@ data class RelativeSliderConfig(
     }
 }
 
+data class TouchpadConfig(
+    val pointerSensitivity: Float = 2.5f, val scrollStepDp: Float = 16f,
+    val naturalScroll: Boolean = true, val tapToClick: Boolean = true,
+    val twoFingerRightClick: Boolean = true, val showMouseButtons: Boolean = true,
+    val hapticFeedback: Boolean = false, val showTouchTrace: Boolean = true,
+    val longPressToDrag: Boolean = false, val horizontalScroll: Boolean = true,
+    val pointerAcceleration: Boolean = false, val pinchEnabled: Boolean = false,
+    val pinchOut: String = "CTRL+WHEEL_UP", val pinchIn: String = "CTRL+WHEEL_DOWN"
+) {
+    fun actions(): Map<String, String> = mapOf("pinchOut" to pinchOut, "pinchIn" to pinchIn)
+    fun validate(): String? = when {
+        !pointerSensitivity.isFinite() || pointerSensitivity !in .5f..3f -> "指针灵敏度应为 0.5 至 3"
+        !scrollStepDp.isFinite() || scrollStepDp !in 8f..40f -> "滚动步长应为 8 至 40"
+        actions().values.any { runCatching { TouchpadAction.keys(it) }.isFailure } -> "手势动作无效，请选择按键或修饰键组合"
+        else -> null
+    }
+}
+
 data class PadKey(val id: String, val label: String, val key: String,
     val x: Float, val y: Float, val width: Float, val height: Float,
     val color: String = "#607254", val corner: Float = 0.2f, val opacity: Float = 1f,
     val kind: String = "key", val gestures: Map<String, String> = emptyMap(),
-    val slider: RelativeSliderConfig? = null, val customColor: Boolean = false)
+    val slider: RelativeSliderConfig? = null, val customColor: Boolean = false,
+    val touchpad: TouchpadConfig? = null, val actions: List<ActionStep> = emptyList())
 
 data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
     fun validate(): String? {
@@ -30,7 +51,17 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
         if (buttons.map { it.id }.toSet().size != buttons.size) return "按键 ID 重复"
         for (b in buttons) {
             if (b.id.isBlank() || b.id.length > 40) return "按键 ID 无效"
+            if (b.kind != "touchpad" && b.touchpad != null) return "控件包含多余的触控板配置"
+            if (b.kind !in setOf("chord", "macro") && b.actions.isNotEmpty()) return "控件包含多余的动作"
             when (b.kind) {
+                "chord", "macro" -> {
+                    if (b.key.isNotEmpty() || b.gestures.isNotEmpty() || b.slider != null) return "动作按键配置无效"
+                    ActionStep.validate(b.actions)?.let { return it }
+                    if (b.kind == "chord") {
+                        val keys = TouchpadAction.keys(b.actions.singleOrNull()?.action ?: "")
+                        if (b.actions.size != 1 || keys.size < 2 || KeyCatalog.usages.getValue(keys.last()) !in 4..0xDF) return "组合键应为修饰键和一个普通按键"
+                    }
+                }
                 "key" -> if (KeyCatalog.usages[b.key] == null || b.gestures.isNotEmpty() || b.slider != null) return "按键映射无效"
                 "gesture" -> {
                     if (b.key.isNotEmpty() || b.slider != null) return "手势区应使用方向映射"
@@ -40,6 +71,10 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
                 "relative_slider" -> {
                     if (b.key.isNotEmpty() || b.gestures.isNotEmpty() || b.slider == null) return "滑条配置无效"
                     b.slider.validate()?.let { return it }
+                }
+                "touchpad" -> {
+                    if (b.key.isNotEmpty() || b.gestures.isNotEmpty() || b.slider != null || b.touchpad == null) return "触控板配置无效"
+                    b.touchpad.validate()?.let { return it }
                 }
                 else -> return "布局元素类型无效"
             }
@@ -56,7 +91,7 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
     fun overlappingIds(): Set<String> = buildSet {
         for (i in buttons.indices) for (j in i+1 until buttons.size) {
             val a=buttons[i]; val b=buttons[j]
-            if (a.kind != "key" || b.kind != "key") continue
+            if (a.kind !in setOf("key", "chord", "macro") || b.kind !in setOf("key", "chord", "macro")) continue
             if (a.x < b.x+b.width-0.00001f && a.x+a.width > b.x+0.00001f &&
                 a.y < b.y+b.height-0.00001f && a.y+a.height > b.y+0.00001f) { add(a.id); add(b.id) }
         }
@@ -84,6 +119,10 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
                 .associate { it.id to (it.label to it.slider?.copy(axis = "vertical")) }
             if (sliderBindings(variants.getValue("portrait")) != sliderBindings(variants.getValue("landscape")))
                 return "横竖屏滑条名称或动作配置不一致"
+            fun touchpadBindings(layout: PadLayout) = layout.buttons.filter { it.kind == "touchpad" }
+                .associate { it.id to (it.label to it.touchpad) }
+            if (touchpadBindings(variants.getValue("portrait")) != touchpadBindings(variants.getValue("landscape")))
+                return "横竖屏触控板名称或配置不一致"
             return null
         }
 
@@ -130,6 +169,33 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
             val labels = listOf("Page Up","Page Down")
             val keys = listOf("PAGE_UP","PAGE_DOWN")
             return PadLayout(orientation, ids.mapIndexed { i,id -> PadKey(id,labels[i],keys[i],p[i][0],p[i][1],p[i][2],p[i][3]) })
+        }
+
+        fun touchpad(orientation: String, withVolume: Boolean = false): PadLayout {
+            require(orientation in listOf("portrait", "landscape"))
+            val wide = orientation == "landscape"
+            val pad = PadKey("touchpad_1", "鼠标触控板", "", .04f, .06f,
+                if (wide) .66f else .92f, if (wide) .88f else .65f,
+                kind = "touchpad", touchpad = TouchpadConfig())
+            val controls = if (withVolume) {
+                listOf(PadKey("slider_1", "音量", "", if (wide) .76f else .04f, if (wide) .07f else .77f,
+                    if (wide) .19f else .59f, if (wide) .66f else .17f, kind = "relative_slider",
+                    slider = RelativeSliderConfig("VOLUME_UP", "VOLUME_DOWN", "MUTE", icon = "volume", axis = if (wide) "vertical" else "horizontal")),
+                    PadKey("space", "Space", "SPACE", if (wide) .76f else .68f, if (wide) .79f else .77f,
+                        if (wide) .19f else .28f, if (wide) .15f else .17f))
+            } else {
+                val keys = listOf("ESC", "TAB", "ENTER", "BACKSPACE", "CTRL", "SPACE")
+                keys.mapIndexed { index, key ->
+                    val col = if (wide) index % 2 else index % 3
+                    val row = if (wide) index / 2 else index / 3
+                    val label = when (key) { "BACKSPACE" -> "⌫"; "SPACE" -> "␣"; else -> KeyCatalog.displayLabel(key) }
+                    PadKey("shortcut_$index", label, key,
+                        if (wide) .74f + col * .12f else .04f + col * .315f,
+                        if (wide) .08f + row * .29f else .75f + row * .115f,
+                        if (wide) .10f else .29f, if (wide) .24f else .095f)
+                }
+            }
+            return PadLayout(orientation, listOf(pad) + controls)
         }
     }
 }

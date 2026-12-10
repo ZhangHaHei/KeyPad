@@ -18,6 +18,7 @@ const Modal = {
     const top = index === this.stack.length - 1;
     if (index >= 0) this.stack.splice(index, 1);
     document.getElementById(id).hidden = true;
+    if (id === 'settings-sheet') ControlDock.settingsClosed();
     this.syncFocus(false);
     if (top && entry?.opener?.isConnected && !entry.opener.closest('[inert]')) entry.opener.focus();
     else if (top && this.top()) this.focusTop();
@@ -113,10 +114,15 @@ const Settings = {
     finally { this.setDisabled(false); }
   },
   setDisabled(disabled) {
-    for (const id of ['key-vibrate', 'gesture-vibrate']) document.getElementById(id).disabled = disabled;
+    for (const id of ['key-vibrate', 'gesture-vibrate', 'dock-entry-visible', 'dock-haptic']) {
+      const input = document.getElementById(id);
+      input.disabled = disabled;
+      if (input.tagName === 'SELECT') ChoicePicker.sync(input);
+    }
   },
   render(settings) {
     Appearance.apply(settings.appearance);
+    ControlDock.configure(settings);
     document.getElementById('key-vibrate').checked = settings.keyVibrate;
     document.getElementById('gesture-vibrate').checked = settings.gestureVibrate;
   },
@@ -139,7 +145,8 @@ window.KeyPadNavigation = {
     try {
       const top = Modal.top();
       if (top) {
-        if (top === 'connection-sheet') closeConnection();
+        if (top === 'control-dock') await ControlDock.close();
+        else if (top === 'connection-sheet') closeConnection();
         else Modal.close(top);
         return true;
       }
@@ -163,7 +170,7 @@ window.KeyPadNavigation = {
   },
   onInputSuspended() { Controller.suspend(); },
   onInputResumed() {
-    if (!document.getElementById('controller').hidden) Controller.enter();
+    if (!document.getElementById('controller').hidden && ControlDock.phase === 'controlling' && !Modal.top()) Controller.enter();
   },
 };
 const stateLabels = {
@@ -173,6 +180,7 @@ const stateLabels = {
 };
 
 function openConnection() {
+  document.getElementById('connection-sheet').classList.toggle('from-dock', Modal.stack.some(entry => entry.id === 'control-dock'));
   Modal.open('connection-sheet');
 }
 
@@ -200,7 +208,10 @@ async function refreshStatus() {
     connectionState = s.state;
     currentHasMappings = s.hasMappings;
     const connected = s.state === 'CONNECTED';
-    if (!connected && !document.getElementById('controller').hidden) await Controller.exit();
+    ControlDock.status(s.state);
+    document.getElementById('preview-controller').hidden = connected;
+    if (!connected && previousState === 'CONNECTED' && !document.getElementById('controller').hidden) Controller.suspend();
+    if (connected && !document.getElementById('controller').hidden && ControlDock.phase === 'controlling' && !Modal.top() && Controller.sessionId == null && !Controller.entering) Controller.enter();
     const label = stateLabels[s.state] || s.state;
     el.textContent = s.detail;
     document.getElementById('connection-label').textContent = label;
@@ -295,6 +306,7 @@ document.getElementById('disconnect').addEventListener('click', disconnectDevice
 document.getElementById('connection-chip').addEventListener('click', openConnection);
 document.getElementById('open-settings').addEventListener('click', () => Settings.open());
 const settingHelp = {
+  longPressDrag: ['长按拖拽', '开启后，单指在触控板上停留约半秒，即按住鼠标左键；继续滑动可拖动或选择文字，抬起手指后释放。提前移动则正常移动光标，不会开始拖拽。无需双击，隐藏左右键后也可使用。'],
   appearance: ['主题与控件样式', '开启后，主题会改变界面、按键、手势区和滑条的颜色与质感。手动设置的控件颜色优先。关闭后使用布局原有颜色。'],
   motion: ['触摸动效', '开启后，按键按下与松开有下沉回弹效果，手势轨迹会跟随并淡出，滑条刻度会短暂亮起。关闭后操作状态仍会立即显示。动效也遵循系统的减少动态效果设置。'],
 };
@@ -320,9 +332,11 @@ document.getElementById('enter-controller').addEventListener('click', () => {
   if (connectionState !== 'CONNECTED') {
     openConnection();
     if (connectionState === 'READY' && document.getElementById('devices').hidden) toggleDevices();
-  } else if (!currentHasMappings) Editor.enter();
-  else Controller.enter();
+  } else Controller.enter();
 });
+document.getElementById('preview-controller').addEventListener('click', () => Controller.enter());
+ControlDock.init();
+
 document.getElementById('edit-layout').addEventListener('click', () => Editor.enter());
 document.getElementById('manage-layouts').addEventListener('click', () => Layouts.open());
 
@@ -343,7 +357,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') { event.preventDefault(); window.KeyPadNavigation.handleBack(); return; }
   if (event.key !== 'Tab') return;
   const modal = document.getElementById(top);
-  const targets = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+  const targets = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
     .filter(el => !el.hidden && el.getClientRects().length);
   if (!targets.length) { event.preventDefault(); Modal.focusTop(); return; }
   const first = targets[0], last = targets.at(-1);
@@ -390,13 +404,14 @@ for (const name of ['touchend', 'touchcancel'])
   document.addEventListener(name, () => { homeSwipe = null; }, { passive: true });
 
 // 横竖屏切换：重新加载当前视图（控制器重开会话，编辑器切换到对应方向的草稿）
-let currentOrientation = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+let currentOrientation = KeyPadViewport.orientation();
 function handleOrientationChange() {
-  const o = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+  const o = KeyPadViewport.orientation();
   if (o === currentOrientation) return;
   currentOrientation = o;
   if (Modal.top() === 'choice-sheet') Modal.close('choice-sheet');
-  if (!document.getElementById('controller').hidden) Controller.enter();
+  if (!document.getElementById('controller').hidden) ControlDock.rotate();
   else if (!document.getElementById('editor').hidden) Editor.enter(true);
 }
 window.addEventListener('resize', handleOrientationChange);
+window.addEventListener('keypad-insets', handleOrientationChange);

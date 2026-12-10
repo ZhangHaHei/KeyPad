@@ -4,10 +4,14 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.*
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.keypad.keyboard.HidReportEncoder
 import com.keypad.keyboard.HidTransport
@@ -30,13 +34,48 @@ class ConnectionManager(private val context: Context, private val changed: () ->
     private val recovery = RegistrationRecovery()
     private var ledReport = byteArrayOf(0)
     private var bootProtocol = false
+    private var bluetoothStopping = false
+    data class MouseSample(val sequence: Long, val startedMs: Double, val finishedMs: Double, val bytes: List<Int>, val accepted: Boolean)
+    private var traceMouse = false
+    private var sampleSequence = 0L
+    private val mouseSamples = ArrayDeque<MouseSample>()
+    fun traceMouse(enabled: Boolean) { traceMouse = enabled; if (enabled) mouseSamples.clear() }
+    fun mouseSamples(): List<MouseSample> = mouseSamples.toList()
     private fun keyboardReportId() = if (bootProtocol) HidReportEncoder.BOOT_REPORT_ID else HidReportEncoder.REPORT_ID
     var state = State.DISABLED
         private set
     var detail = "点「启用蓝牙键盘」，然后选择要连接的电脑。"
         private set
     val engine = KeyboardEngine(this) {
-        handler.post { fail("报告发送失败，已清空按键；请重新连接") }
+        val failedGeneration = generation
+        if (!bluetoothStopping) handler.post {
+            if (!bluetoothStopping && !closed && failedGeneration == generation) fail("报告发送失败，已清空按键；请重新连接")
+        }
+    }
+    private val adapterReceiver = object : BroadcastReceiver() {
+        override fun onReceive(receiverContext: Context, intent: Intent) {
+            if (closed || intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+            when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
+                BluetoothAdapter.STATE_TURNING_OFF -> {
+                    bluetoothStopping = true
+                    // Best effort while the link may still accept the final release.
+                    engine.closeSession()
+                }
+                BluetoothAdapter.STATE_OFF -> {
+                    bluetoothStopping = true; resetService(); set(State.DISABLED, "系统蓝牙已关闭，所有输入已清空")
+                }
+                BluetoothAdapter.STATE_ON -> {
+                    bluetoothStopping = false
+                    if (recovery.wanted && recovery.foreground) start()
+                }
+            }
+        }
+    }
+    init {
+        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+        // Bluetooth broadcasts may originate from its privileged UID, rather than the system UID.
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(adapterReceiver, filter, Context.RECEIVER_EXPORTED)
+        else context.registerReceiver(adapterReceiver, filter)
     }
     val connectedName: String get() = guarded("读取设备名称失败", "") { host?.name ?: host?.address ?: "" }
     val connectedAddress: String get() = guarded("读取设备地址失败", "") { host?.address ?: "" }
@@ -159,7 +198,7 @@ class ConnectionManager(private val context: Context, private val changed: () ->
                         type == BluetoothHidDevice.REPORT_TYPE_INPUT && !bootProtocol &&
                             id.toInt() == HidReportEncoder.CONSUMER_REPORT_ID -> engine.consumerReport.copyOf()
                         type == BluetoothHidDevice.REPORT_TYPE_INPUT && !bootProtocol &&
-                            id.toInt() == HidReportEncoder.MOUSE_REPORT_ID -> HidReportEncoder.encodeWheel(0)
+                            id.toInt() == HidReportEncoder.MOUSE_REPORT_ID -> engine.mouseReport
                         type == BluetoothHidDevice.REPORT_TYPE_OUTPUT && id.toInt() == keyboardReportId() -> ledReport.copyOf()
                         else -> null
                     }
@@ -187,6 +226,7 @@ class ConnectionManager(private val context: Context, private val changed: () ->
                 if (!active() || device != host) return
                 if (protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE || protocol == BluetoothHidDevice.PROTOCOL_REPORT_MODE) {
                     Log.i("KeyPadHid", "Protocol=$protocol")
+                    if (protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE) engine.cancelMouse()
                     bootProtocol = protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE
                     if (bootProtocol) { engine.cancelConsumer(); engine.cancelWheel() }
                     engine.synchronize()
@@ -196,8 +236,8 @@ class ConnectionManager(private val context: Context, private val changed: () ->
                 if (active() && device == host) { host = null; engine.disconnected(); set(State.READY, "电脑已解除 HID 连接，请重新配对") }
             }
         }
-        val sdp = BluetoothHidDeviceAppSdpSettings("KeyPad", "Offline Bluetooth keyboard", "KeyPad",
-            BluetoothHidDevice.SUBCLASS1_KEYBOARD, HidReportEncoder.descriptor)
+        val sdp = BluetoothHidDeviceAppSdpSettings("KeyPad", "Offline Bluetooth keyboard and mouse", "KeyPad",
+            BluetoothHidDevice.SUBCLASS1_COMBO, HidReportEncoder.descriptor)
         if (proxy?.registerApp(sdp, null, null, executor, callback) != true) {
             requesting = false; set(State.ERROR, "HID 注册被拒绝。请关闭其他蓝牙键盘 App 后重试")
         }
@@ -239,8 +279,16 @@ class ConnectionManager(private val context: Context, private val changed: () ->
     private fun sendReport(reportId: Int, report: ByteArray): Boolean {
         val device = host ?: return false
         if (!registered || !hasPermission()) return false
-        return try { proxy?.sendReport(device, reportId, report) == true }
+        val tracing = traceMouse && reportId == HidReportEncoder.MOUSE_REPORT_ID
+        val started = if (tracing) SystemClock.elapsedRealtimeNanos() / 1e6 else 0.0
+        val accepted = try { proxy?.sendReport(device, reportId, report) == true }
         catch (e: RuntimeException) { Log.e("KeyPadHid", "sendReport failed", e); false }
+        if (tracing) {
+            if (mouseSamples.size == 256) mouseSamples.removeFirst()
+            mouseSamples.addLast(MouseSample(++sampleSequence, started, SystemClock.elapsedRealtimeNanos() / 1e6,
+                report.map { it.toInt() and 0xFF }, accepted))
+        }
+        return accepted
     }
     private fun timeout(expected: State, message: String, delayMillis: Long = 15_000) {
         val token = generation
@@ -270,5 +318,8 @@ class ConnectionManager(private val context: Context, private val changed: () ->
         if (recovery.resume() && !closed && !registered && !requesting && hasPermission()) start()
     }
     fun onPause() { recovery.pause(); engine.closeSession() }
-    fun close() { recovery.close(); closed = true; resetService(); handler.removeCallbacksAndMessages(null) }
+    fun close() {
+        recovery.close(); closed = true; context.unregisterReceiver(adapterReceiver)
+        resetService(); handler.removeCallbacksAndMessages(null)
+    }
 }

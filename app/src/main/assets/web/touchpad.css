@@ -1,0 +1,62 @@
+/* Touchpad surfaces reuse the existing theme palette; geometry remains an editor concern. */
+.touchpad, .soft-hardware .touchpad {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+  gap: 10px; padding: 6px 6px 10px;
+  border-radius: 24px !important; background: transparent !important; box-shadow: none !important;
+  color: var(--ink); overflow: hidden; touch-action: none;
+  --tp-face: #e8dcc0; --tp-rim: #bbad91; --tp-ink: #685536; --tp-trace: #fff9e9; --tp-active: #718b64;
+  --tp-left-face: #f1e6ce; --tp-left-edge: #b8aa8e; --tp-left-ink: #574b37;
+  --tp-right-face: #a5b3cc; --tp-right-edge: #747f91; --tp-right-ink: #3c4c68;
+}
+.soft-hardware .touchpad {
+  --tp-face: var(--sh-gesture-face); --tp-rim: var(--sh-gesture-rim); --tp-ink: var(--sh-gesture-ink);
+  --tp-trace: var(--sh-trace); --tp-active: var(--sh-active);
+  --tp-left-face: var(--sh-key-face); --tp-left-edge: var(--sh-key-edge); --tp-left-ink: var(--sh-key-ink);
+  --tp-right-face: var(--sh-action-face); --tp-right-edge: var(--sh-action-edge); --tp-right-ink: var(--sh-action-ink);
+}
+.touchpad-surface {
+  position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; overflow: hidden;
+  border: 3px solid var(--tp-rim); border-radius: 23px; background: var(--tp-face);
+  box-shadow: inset 0 4px 10px #0002, 0 1px 0 #ffffff55; touch-action: none;
+}
+.touchpad-surface::before {
+  content: ''; position: absolute; inset: 10px; border: 1px solid #ffffff40; border-radius: 15px;
+  background: radial-gradient(circle, var(--tp-ink) .7px, transparent 1px) 0 0 / 12px 12px;
+  opacity: .22; pointer-events: none;
+}
+.touchpad-editor-label { position: absolute; inset: 12px; display: grid; place-items: center; color: var(--tp-ink); font-size: 16px; pointer-events: none; }
+#editor.previewing .touchpad-editor-label { display: none; }
+.touchpad-mouse-keys { display: flex; gap: 10px; flex: 0 0 clamp(48px,22%,64px); min-height: 0; }
+.touchpad-mouse-key { position: relative; flex: 1; min-width: 0; min-height: 0; border-radius: 13px; background: var(--tp-left-edge); touch-action: none; }
+.touchpad-mouse-key[data-mouse-button=right] { background: var(--tp-right-edge); }
+.mouse-key-face {
+  position: absolute; inset: 0 0 5px; display: grid; place-items: center; border-radius: inherit;
+  border: 1px solid #ffffff77; background: var(--tp-left-face); color: var(--tp-left-ink);
+  font: 650 16px/1.2 system-ui,sans-serif; pointer-events: none;
+  box-shadow: inset 0 1px 2px #ffffff44; transition: transform 80ms ease-out, box-shadow 80ms;
+}
+[data-mouse-button=right] .mouse-key-face { background: var(--tp-right-face); color: var(--tp-right-ink); }
+.mouse-down .mouse-key-face { transform: translateY(4px) scale(.98,.97); box-shadow: inset 0 2px 4px #0002; }
+.touchpad-dragging .touchpad-surface { box-shadow: inset 0 4px 10px #0002, inset 0 0 0 2px var(--tp-active); }
+.mouse-keys-hidden .touchpad-mouse-keys { display: none; }
+.touchpad-traces { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: var(--tp-trace); stroke: var(--tp-trace); }
+.touchpad-traces circle { fill-opacity: .22; stroke-width: 1.4; }
+.touchpad-traces .touchpad-dot { fill-opacity: 1; stroke: none; }
+.touchpad-traces.releasing { opacity: 0; transition: opacity 180ms ease-out; }
+.touchpad-scroll { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--tp-ink); font-size: 22px; pointer-events: none; }
+[data-scroll=up] .touchpad-scroll::after { content: '↑'; }
+[data-scroll=down] .touchpad-scroll::after { content: '↓'; }
+[data-scroll=left] .touchpad-scroll::after { content: '←'; }
+[data-scroll=right] .touchpad-scroll::after { content: '→'; }
+#touchpad-actions .modal-box, #touchpad-action-picker .modal-box { width: min(100%,440px); }
+.action-presets { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.action-presets button { min-height: 48px; }
+.action-presets [aria-pressed=true] { background: var(--sh-action-face,var(--card)); color: var(--sh-action-ink,var(--ink)); }
+#touchpad-action-bindings { display: grid; gap: 10px; }
+.touchpad-binding { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; text-align: left; }
+.touchpad-binding span { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+#touchpad-settings .modal-box { width: min(100%,440px); }
+#touchpad-settings input[type=number] { width: 88px; }
+#editor .touchpad > :not(.edit-key-handle) { pointer-events: none; }
+.appearance-no-motion .mouse-key-face, .appearance-no-motion .touchpad-traces { transition: none; }
+@media (prefers-reduced-motion: reduce) { .mouse-key-face, .touchpad-traces { transition: none; } }

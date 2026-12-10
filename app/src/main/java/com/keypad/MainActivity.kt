@@ -20,6 +20,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -35,11 +36,17 @@ import com.keypad.bluetooth.ConnectionManager
 import com.keypad.bluetooth.PairingService
 import com.keypad.keyboard.KeyCatalog
 import com.keypad.keyboard.KeyboardEngine
+import com.keypad.layout.LayoutHistory
 import com.keypad.layout.LayoutCollection
 import com.keypad.layout.LayoutEditorState
 import com.keypad.layout.LayoutRepository
 import com.keypad.layout.PadKey
 import com.keypad.layout.PadLayout
+import com.keypad.layout.TouchpadConfig
+import com.keypad.keyboard.ActionStep
+import com.keypad.keyboard.ActionSequenceRunner
+import com.keypad.layout.TemplateRepository
+import com.keypad.keyboard.TouchpadAction
 import com.keypad.layout.RelativeSliderConfig
 import org.json.JSONArray
 import org.json.JSONObject
@@ -60,6 +67,8 @@ class MainActivity : Activity() {
     private var dragSnapshot: Map<String, PadLayout>? = null
     private var dragOrientation: String? = null
     private var controllerLayout: PadLayout? = null
+    private val templateRepository by lazy { TemplateRepository(this) }
+    private val macroRunner by lazy { ActionSequenceRunner(connection.engine) { delay, task -> backHandler.postDelayed({ task() }, delay) } }
     private class SliderTouch(val token: Long, val pointer: Int, val pulses: MutableSet<Int> = mutableSetOf())
     private val sliderTouches = mutableMapOf<String, SliderTouch>()
     private val pendingSliderTouches = mutableSetOf<SliderTouch>()
@@ -68,6 +77,8 @@ class MainActivity : Activity() {
     private val vibrator by lazy { getSystemService(Vibrator::class.java) }
     private var keyVibrate = false
     private var gestureVibrate = false
+    private val controlHistory = LayoutHistory()
+    private var dockPaused = false
     private var controlling = false
     private var inputSuspended = false
     private var backRequest = 0
@@ -124,12 +135,30 @@ class MainActivity : Activity() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     loader.shouldInterceptRequest(request.url)
 
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    cancelSliderTouches()
+                    connection.engine.closeSession()
+                    controlling = false; controllerLayout = null; inputSuspended = false
+                    editing = false; editorPreviewing = false; clearEditor()
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    applyImmersive(false)
+                    super.onPageStarted(view, url, favicon)
+                }
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    cancelSliderTouches(); connection.engine.closeSession()
+                    view.destroy(); webView = null
+                    window.decorView.post { if (!isFinishing && !isDestroyed) { showWeb(); toast("显示组件已恢复，所有输入已释放") } }
+                    return true
+                }
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
                     publishCutoutInsets(view, view.rootWindowInsets)
                     view.requestApplyInsets()
                 }
             }
+        }
+        if (Build.VERSION.SDK_INT < 30) wv.viewTreeObserver.addOnGlobalLayoutListener {
+            publishCutoutInsets(wv, wv.rootWindowInsets)
         }
         wv.setOnApplyWindowInsetsListener { _, insets ->
             publishCutoutInsets(wv, insets)
@@ -165,6 +194,8 @@ class MainActivity : Activity() {
                 .put("width", b.width.toDouble()).put("height", b.height.toDouble())
                 .put("color", b.color).put("corner", b.corner.toDouble()).put("opacity", b.opacity.toDouble()).put("customColor", b.customColor)
                 .put("kind", b.kind).put("gestures", JSONObject(b.gestures)).apply {
+                    if (b.actions.isNotEmpty()) put("actions", LayoutRepository.actionsJson(b.actions))
+                    b.touchpad?.let { put("touchpad", LayoutRepository.touchpadJson(it)) }
                     b.slider?.let { slider -> put("slider", JSONObject()
                         .put("positive", slider.positive).put("negative", slider.negative).put("center", slider.center)
                         .put("step", slider.step.toDouble()).put("invert", slider.invert).put("haptic", slider.haptic)
@@ -183,6 +214,20 @@ class MainActivity : Activity() {
             val type = root.getString("type")
             val payload = root.optJSONObject("payload")
             when (type) {
+                "showKeyboard" -> {
+                    webView?.let { view -> view.post {
+                        if (resumed && hasWindowFocus() && view === webView) {
+                            view.evaluateJavascript("Boolean(document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]),textarea') && !document.activeElement.closest('[hidden],[inert]'))") { active ->
+                                if (active == "true" && resumed && hasWindowFocus() && view === webView) {
+                                    view.requestFocus()
+                                    if (Build.VERSION.SDK_INT >= 30) view.windowInsetsController?.show(WindowInsets.Type.ime())
+                                    else (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+                                }
+                            }
+                        }
+                    } }
+                    replyOk(replyProxy, id, JSONObject())
+                }
                 "goHome" -> {
                     require(!controlling && !editing)
                     replyOk(replyProxy, id, JSONObject())
@@ -194,14 +239,23 @@ class MainActivity : Activity() {
                 "getStatus" -> {
                     val layout = layouts.current.getValue(orientation())
                     replyOk(replyProxy, id, JSONObject().put("state", connection.state.name).put("detail", connection.detail)
-                        .put("vibrate", keyVibrate).put("keyCount", layout.buttons.size).put("layoutName", layouts.selected)
+                        .put("mouseButtons", connection.engine.heldMouseButtons).put("mouseSupported", connection.wheelSupported()).put("vibrate", keyVibrate).put("keyCount", layout.buttons.size).put("layoutName", layouts.nameOf(layouts.selected))
                         .put("layoutWarning", layoutRepository.warning ?: "")
                         .put("hasMappings", layout.buttons.any { button ->
-                            button.kind == "key" || button.gestures.isNotEmpty() ||
+                            button.kind in setOf("key", "chord", "macro", "touchpad") || button.gestures.isNotEmpty() ||
                                 button.slider?.let { it.positive.isNotEmpty() || it.negative.isNotEmpty() || it.center.isNotEmpty() } == true
                         }))
                 }
                 "getSettings" -> replyOk(replyProxy, id, settingsJson())
+                "mouseDiagnostics" -> {
+                    require(BuildConfig.DEBUG) { "仅开发版支持输入诊断" }
+                    payload?.takeIf { it.has("enabled") }?.let { connection.traceMouse(it.getBoolean("enabled")) }
+                    val samples = JSONArray()
+                    connection.mouseSamples().forEach { sample -> samples.put(JSONObject()
+                        .put("sequence", sample.sequence).put("startedMs", sample.startedMs).put("finishedMs", sample.finishedMs)
+                        .put("bytes", JSONArray(sample.bytes)).put("accepted", sample.accepted)) }
+                    replyOk(replyProxy, id, JSONObject().put("nativeNowMs", android.os.SystemClock.elapsedRealtimeNanos() / 1e6).put("samples", samples))
+                }
                 "setAppearance" -> {
                     val args = requireNotNull(payload)
                     for (name in listOf("enabled", "animationsEnabled"))
@@ -267,49 +321,118 @@ class MainActivity : Activity() {
                     else replyError(replyProxy, id, "震动设置保存失败，请重试")
                 }
                 "openController" -> {
+                    require(!editing) { "请先结束布局编辑" }
+                    dockPaused = payload?.optBoolean("paused", false) ?: false
                     cancelSliderTouches()
                     lastSliderTrigger.clear()
                     val direction = orientation()
                     val layout = layouts.current.getValue(direction)
-                    if (layout.buttons.isEmpty()) {
-                        replyError(replyProxy, id, "空布局，请先添加按键")
-                    } else {
+                    run {
                         val mapping = mutableMapOf<String, Int>()
                         layout.buttons.forEach { button ->
                             if (button.kind == "key") mapping["key:${button.id}"] = KeyCatalog.usages.getValue(button.key)
-                            else if (button.kind == "relative_slider") {
+                            else if (button.kind in setOf("chord", "macro")) {
+                                button.actions.forEachIndexed { step, action -> TouchpadAction.keys(action.action).forEachIndexed { index, key ->
+                                    mapping["action:${button.id}:$step:$index"] = KeyCatalog.usages.getValue(key)
+                                } }
+                            } else if (button.kind == "relative_slider") {
                                 val slider = requireNotNull(button.slider)
                                 mapOf("positive" to slider.positive, "negative" to slider.negative, "center" to slider.center)
                                     .filterValues { it.isNotEmpty() }.forEach { (action, key) ->
                                         mapping["slider:${button.id}:$action"] = KeyCatalog.usages.getValue(key)
                                     }
+                            } else if (button.kind == "touchpad") {
+                                mapping["touchpad:${button.id}:left"] = KeyCatalog.MOUSE_LEFT
+                                mapping["touchpad:${button.id}:right"] = KeyCatalog.MOUSE_RIGHT
+                                button.touchpad!!.actions().forEach { (binding, action) ->
+                                    TouchpadAction.keys(action).forEachIndexed { index, key ->
+                                        mapping["touchpad:${button.id}:action:$binding:$index"] = KeyCatalog.usages.getValue(key)
+                                    }
+                                }
                             } else button.gestures.forEach { (direction, key) ->
                                 mapping["gesture:${button.id}:$direction"] = KeyCatalog.usages.getValue(key)
                             }
                         }
-                        if (mapping.isEmpty()) {
-                            replyError(replyProxy, id, "请先绑定按键、手势或滑条动作")
-                            return
-                        }
-                        val token = connection.engine.openSession(mapping)
-                        if (token == null) {
-                            replyError(replyProxy, id, "未连接，无法开始控制")
-                        } else {
-                            controlling = true
-                            controllerLayout = layout
-                            inputSuspended = false
-                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                            applyImmersive(true)
-                            replyOk(replyProxy, id, JSONObject().put("sessionId", token).put("orientation", direction).put("buttons", buttonsJson(layout)))
-                        }
+                        val token = if (!dockPaused && resumed && hasWindowFocus() && mapping.isNotEmpty()) connection.engine.openSession(mapping)
+                            else { connection.engine.closeSession(); null }
+                        controlling = true
+                        controllerLayout = layout
+                        inputSuspended = dockPaused || token == null
+                        controlHistory.use(layouts.selected)
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        applyImmersive(true)
+                        replyOk(replyProxy, id, JSONObject().put("sessionId", token ?: JSONObject.NULL)
+                            .put("layoutId", layouts.selected).put("layoutName", layouts.nameOf(layouts.selected))
+                            .put("orientation", direction).put("mouseSupported", connection.wheelSupported()).put("buttons", buttonsJson(layout)))
                     }
+                }
+                "pauseController" -> {
+                    dockPaused = true
+                    inputSuspended = true
+                    cancelSliderTouches()
+                    connection.engine.closeSession()
+                    if (payload?.optBoolean("haptic", false) == true && prefs.getBoolean("dockHapticEnabled", false)) vibrate()
+                    replyOk(replyProxy, id, JSONObject().put("connected", connection.engine.connected))
+                }
+                "getControlLayouts" -> {
+                    controlHistory.reconcile(layouts.profiles.keys)
+                    val items = JSONArray()
+                    layouts.profiles.forEach { (layoutId, variants) -> items.put(JSONObject().put("id", layoutId)
+                        .put("name", layouts.nameOf(layoutId)).put("buttons", buttonsJson(variants.getValue(orientation())))) }
+                    replyOk(replyProxy, id, JSONObject().put("selected", layouts.selected)
+                        .put("previous", controlHistory.previous ?: JSONObject.NULL).put("items", items).put("orientation", orientation()))
+                }
+                "switchControlLayout" -> {
+                    require(controlling && dockPaused && !editing) { "请先打开控制舱" }
+                    val target = requireNotNull(payload).getString("layoutId")
+                    val variants = layouts.profiles[target] ?: error("布局不存在，请重新选择")
+                    require(PadLayout.validateVariants(variants) == null) { "布局数据无效" }
+                    cancelSliderTouches()
+                    connection.engine.closeSession()
+                    require(target == layouts.selected || persist(layouts.copy(selected = target))) { "切换失败，已保留原布局" }
+                    controlHistory.use(target)
+                    replyOk(replyProxy, id, JSONObject().put("layoutId", target))
+                }
+                "setDockPosition" -> {
+                    val args = requireNotNull(payload)
+                    val direction = args.getString("orientation")
+                    require(direction in setOf("portrait", "landscape")) { "屏幕方向无效" }
+                    val x = args.getDouble("x"); val y = args.getDouble("y")
+                    require(x.isFinite() && y.isFinite() && x in 0.0..1.0 && y in 0.0..1.0) { "入口位置无效" }
+                    val edge = args.optString("edge", "")
+                    require(edge.isEmpty() || edge in setOf("top", "bottom", "left", "right")) { "吸附边缘无效" }
+                    val position = JSONObject().put("x", x).put("y", y)
+                    if (edge.isNotEmpty()) position.put("edge", edge)
+                    require(prefs.edit().putString("dock.position.$direction", position.toString()).commit()) { "位置保存失败" }
+                    replyOk(replyProxy, id, settingsJson())
+                }
+                "setDockSettings" -> {
+                    val args = requireNotNull(payload)
+                    for (name in listOf("dockEntryVisible", "dockHapticEnabled")) if (args.has(name)) require(args.get(name) is Boolean)
+                    require(prefs.edit().putBoolean("dockEntryVisible", args.optBoolean("dockEntryVisible", dockEntryVisible()))
+                        .remove("controlDockMode")
+                        .putBoolean("dockHapticEnabled", args.optBoolean("dockHapticEnabled", prefs.getBoolean("dockHapticEnabled", false)))
+                        .commit()) { "设置保存失败" }
+                    replyOk(replyProxy, id, settingsJson())
                 }
                 "pointerDown" -> {
                     val sessionId = payload?.optLong("sessionId", -1L) ?: -1L
                     val pointerId = payload?.optInt("pointerId", -1) ?: -1
                     val buttonId = payload?.optString("buttonId", "") ?: ""
-                    val result = connection.engine.down(sessionId, pointerId, "key:$buttonId")
+                    val button = controllerLayout?.buttons?.firstOrNull { it.id == buttonId }
+                    val result = if (button?.kind == "chord") connection.engine.downChord(sessionId, pointerId,
+                        TouchpadAction.keys(button.actions.single().action).indices.map { "action:$buttonId:0:$it" })
+                        else connection.engine.down(sessionId, pointerId, "key:$buttonId")
                     if (result == KeyboardEngine.Result.ACCEPTED && keyVibrate) vibrate()
+                    replyOk(replyProxy, id, JSONObject().put("result", result.name))
+                }
+                "macroInput" -> {
+                    val args = requireNotNull(payload); val token = args.getLong("sessionId")
+                    val button = controllerLayout?.buttons?.firstOrNull { it.id == args.getString("buttonId") && it.kind == "macro" }
+                    val result = if (!controlling || inputSuspended || token != connection.engine.session || button == null) KeyboardEngine.Result.IGNORED
+                    else macroRunner.start(token, button.actions.mapIndexed { index, step ->
+                        ActionSequenceRunner.Step(TouchpadAction.keys(step.action).indices.map { "action:${button.id}:$index:$it" }, step.holdMs, step.delayMs)
+                    })
                     replyOk(replyProxy, id, JSONObject().put("result", result.name))
                 }
                 "pointerUp" -> {
@@ -349,6 +472,61 @@ class MainActivity : Activity() {
                     replyOk(replyProxy, id, result)
                 }
                 "releaseAll" -> { cancelSliderTouches(); connection.engine.releaseAll(); replyOk(replyProxy, id, JSONObject()) }
+                "touchpadInput" -> {
+                    val args = requireNotNull(payload)
+                    val token = args.getLong("sessionId")
+                    val controlId = args.getString("controlId")
+                    val control = controllerLayout?.buttons?.firstOrNull { it.id == controlId && it.kind == "touchpad" }
+                    var result = KeyboardEngine.Result.IGNORED
+                    if (!connection.engine.connected) result = KeyboardEngine.Result.DISCONNECTED
+                    else if (controlling && !inputSuspended && token == connection.engine.session && control != null) {
+                        val config = requireNotNull(control.touchpad)
+                        val action = args.getString("action")
+                        when (action) {
+                            "move" -> result = connection.engine.moveMouse(token, controlId, args.getDouble("dx"), args.getDouble("dy"), args.optInt("wheel", 0),
+                                if (config.horizontalScroll) args.optInt("hWheel", 0) else 0)
+                            "end" -> { connection.engine.resetMouseMovement(controlId); result = KeyboardEngine.Result.ACCEPTED }
+                            "down", "up", "tap", "dragDown" -> {
+                                val button = args.getString("button")
+                                require(button in setOf("left", "right"))
+                                val mapping = "touchpad:$controlId:$button"
+                                if (action == "up") {
+                                    connection.engine.up(token, args.getInt("pointerId")); result = KeyboardEngine.Result.ACCEPTED
+                                } else if (action == "down" && config.showMouseButtons) {
+                                    result = connection.engine.down(token, args.getInt("pointerId"), mapping)
+                                } else if (action == "dragDown" && button == "left" && config.longPressToDrag) {
+                                    result = connection.engine.beginMouseDrag(token, args.getInt("pointerId"), mapping)
+                                } else if (action == "tap" && (if (button == "left") config.tapToClick else config.twoFingerRightClick) &&
+                                    (connection.engine.heldMouseButtons and (if (button == "left") 1 else 3)) == 0) {
+                                    val pulse = connection.engine.beginPulse(token, mapping)
+                                    result = pulse.result
+                                    pulse.pointer?.let { pointer -> backHandler.postDelayed({ connection.engine.up(token, pointer) }, 60) }
+                                }
+                                if (action != "up" && result == KeyboardEngine.Result.ACCEPTED && config.hapticFeedback &&
+                                    prefs.getBoolean("appearance.enabled", true)) vibrate()
+                            }
+                            "gesture" -> {
+                                val binding = args.getString("binding")
+                                val count = args.optInt("count", 1)
+                                require(count in 1..16)
+                                val enabled = binding in setOf("pinchOut", "pinchIn") && config.pinchEnabled
+                                val keys = TouchpadAction.keys(config.actions()[binding] ?: "")
+                                if (enabled && keys.isNotEmpty() && connection.engine.heldMouseButtons and 1 == 0) {
+                                    val mappings = keys.indices.map { "touchpad:$controlId:action:$binding:$it" }
+                                    repeat(if (KeyCatalog.isWheel(KeyCatalog.usages.getValue(keys.last()))) 1 else count) {
+                                        val pulse = connection.engine.beginActionPulse(token, mappings, count)
+                                        result = pulse.result
+                                        if (pulse.pointers.isNotEmpty()) backHandler.postDelayed({
+                                            pulse.pointers.reversed().forEach { pointer -> connection.engine.up(token, pointer) }
+                                        }, 60)
+                                    }
+                                }
+                            }
+                            else -> error("未知触控板操作")
+                        }
+                    }
+                    replyOk(replyProxy, id, JSONObject().put("result", result.name).put("mouseButtons", connection.engine.mouseButtons))
+                }
                 "sliderBegin" -> {
                     val args = requireNotNull(payload)
                     val token = args.getLong("sessionId")
@@ -423,6 +601,7 @@ class MainActivity : Activity() {
                     replyOk(replyProxy, id, result)
                 }
                 "closeController" -> {
+                    dockPaused = false
                     cancelSliderTouches()
                     controlling = false
                     inputSuspended = false
@@ -433,6 +612,7 @@ class MainActivity : Activity() {
                     replyOk(replyProxy, id, JSONObject())
                 }
                 "editorLoad" -> {
+                    dockPaused = true
                     if (!editing) {
                         cancelSliderTouches()
                         controlling = false
@@ -447,7 +627,7 @@ class MainActivity : Activity() {
                         dragOrientation = null
                     }
                     val state = drafts.getValue(orientation())
-                    replyOk(replyProxy, id, JSONObject().put("orientation", orientation()).put("layoutName", editorLayoutName)
+                    replyOk(replyProxy, id, JSONObject().put("orientation", orientation()).put("layoutName", editorLayoutName?.let { layouts.nameOf(it) })
                         .put("buttons", buttonsJson(state.layout)).put("canUndo", editorHistory.isNotEmpty()).put("dirty", editorDirty()))
                 }
                 "setEditorPreview" -> {
@@ -531,6 +711,25 @@ class MainActivity : Activity() {
                     val state = drafts.getValue(orientation())
                     replyOk(replyProxy, id, JSONObject().put("buttons", buttonsJson(state.layout)).put("canUndo", editorHistory.isNotEmpty()))
                 }
+                "editorSetAction" -> {
+                    require(editing) { "请先进入编辑器" }
+                    val args = requireNotNull(payload); val kind = args.getString("kind")
+                    require(kind in setOf("chord", "macro"))
+                    val steps = LayoutRepository.decodeActions(args.getJSONArray("actions"))
+                    val label = args.getString("label").trim()
+                    val requested = args.optString("id", "")
+                    val controlId = if (requested.isEmpty()) "action_" + java.util.UUID.randomUUID().toString().take(20) else requested
+                    require(requested.isEmpty() || drafts.values.all { it.layout.buttons.any { b -> b.id == controlId && b.kind in setOf("chord", "macro") } }) { "动作按键不存在" }
+                    val next = editorSnapshot().mapValues { (direction, layout) ->
+                        val prior = layout.buttons.firstOrNull { it.id == controlId }
+                        val spot = freeSpot(layout, .24f, .18f)
+                        val replacement = (prior ?: PadKey(controlId, label, "", spot.first, spot.second, .24f, .18f)).copy(kind = kind, actions = steps, label = label)
+                        layout.copy(buttons = if (prior == null) layout.buttons + replacement else layout.buttons.map { if (it.id == controlId) replacement else it })
+                    }
+                    next.values.forEach { layout -> require(layout.validate() == null) { layout.validate() ?: "动作按键无效" } }
+                    changeEditor { restoreEditor(next); true }
+                    replyOk(replyProxy, id, editorReply().put("selectedId", controlId))
+                }
                 "editorAddKey" -> {
                     val keyName = payload?.optString("key", "") ?: ""
                     if (KeyCatalog.usages[keyName] == null) replyError(replyProxy, id, "未知按键：$keyName")
@@ -561,6 +760,43 @@ class MainActivity : Activity() {
                         true
                     }
                     replyOk(replyProxy, id, editorReply().put("selectedId", keyId))
+                }
+                "editorAddTouchpad", "editorCopyTouchpad" -> {
+                    require(dragSnapshot == null) { "请先结束拖动" }
+                    val sourceId = payload?.optString("id", "") ?: ""
+                    var number = 1
+                    val used = drafts.values.flatMap { it.layout.buttons }.map { it.id }.toSet()
+                    while ("touchpad_$number" in used) number++
+                    val controlId = "touchpad_$number"
+                    val additions = drafts.mapValues { (direction, state) ->
+                        val source = if (type == "editorCopyTouchpad") requireNotNull(state.layout.buttons.firstOrNull { it.id == sourceId && it.kind == "touchpad" }) else null
+                        val width = source?.width ?: if (direction == "portrait") .85f else .60f
+                        val height = source?.height ?: .70f
+                        val (x, y) = freeSpot(state.layout, width, height)
+                        source?.copy(id = controlId, x = x, y = y) ?: PadKey(controlId, "鼠标触控板", "", x, y, width, height,
+                            kind = "touchpad", touchpad = TouchpadConfig())
+                    }
+                    changeEditor { additions.forEach { (direction, pad) -> drafts.getValue(direction).addKey(pad) }; true }
+                    replyOk(replyProxy, id, editorReply().put("selectedId", controlId))
+                }
+                "editorSetTouchpad" -> {
+                    require(dragSnapshot == null) { "请先结束拖动" }
+                    val args = requireNotNull(payload)
+                    val controlId = args.getString("id")
+                    val current = requireNotNull(drafts.getValue(orientation()).layout.buttons
+                        .firstOrNull { it.id == controlId && it.kind == "touchpad" }?.touchpad)
+                    val merged = LayoutRepository.touchpadJson(current)
+                    val changes = args.getJSONObject("config")
+                    changes.keys().forEach { name -> merged.put(name, changes.get(name)) }
+                    val config = LayoutRepository.decodeTouchpad(merged)
+                    require(config.validate() == null) { config.validate() ?: "触控板配置无效" }
+                    require(drafts.values.all { state -> state.layout.buttons.any { it.id == controlId && it.kind == "touchpad" } })
+                    changeEditor {
+                        restoreEditor(editorSnapshot().mapValues { (_, layout) ->
+                            layout.copy(buttons = layout.buttons.map { if (it.id == controlId) it.copy(touchpad = config) else it })
+                        }); true
+                    }
+                    replyOk(replyProxy, id, editorReply())
                 }
                 "editorAddSlider" -> {
                     require(dragSnapshot == null) { "请先结束拖动" }
@@ -696,54 +932,58 @@ class MainActivity : Activity() {
                     }
                     replyOk(replyProxy, id, JSONObject().put("keys", keys))
                 }
+                "listTemplates" -> {
+                    val items = JSONArray()
+                    templateRepository.load().forEach { items.put(JSONObject().put("id", it.id).put("name", it.name)) }
+                    replyOk(replyProxy, id, JSONObject().put("items", items))
+                }
+                "saveTemplate", "renameTemplate", "deleteTemplate" -> {
+                    require(!editing && !controlling) { "请先结束编辑或控制" }
+                    val args = requireNotNull(payload)
+                    val items = templateRepository.load()
+                    val target = args.optString("templateId", "")
+                    val next = when (type) {
+                        "saveTemplate" -> items + templateRepository.snapshot(args.getString("name").trim(), layouts.current)
+                        "renameTemplate" -> { require(items.any { it.id == target }) { "模板不存在" }; items.map { if (it.id == target) it.copy(name = args.getString("name").trim()) else it } }
+                        else -> { require(items.any { it.id == target }) { "模板不存在" }; items.filterNot { it.id == target } }
+                    }
+                    templateRepository.save(next)
+                    replyOk(replyProxy, id, JSONObject())
+                }
                 "listLayouts" -> {
-                    val arr = JSONArray()
-                    layouts.profiles.keys.sorted().forEach { arr.put(it) }
-                    replyOk(replyProxy, id, JSONObject().put("selected", layouts.selected).put("layouts", arr))
+                    val items = JSONArray()
+                    layouts.profiles.keys.forEach { items.put(JSONObject().put("id", it).put("name", layouts.nameOf(it))) }
+                    replyOk(replyProxy, id, JSONObject().put("selected", layouts.selected).put("items", items))
                 }
                 "selectLayout" -> {
-                    val name = payload?.optString("name", "") ?: ""
-                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
-                    else if (name !in layouts.profiles) replyError(replyProxy, id, "布局不存在")
-                    else if (persist(layouts.copy(selected = name))) replyOk(replyProxy, id, JSONObject())
-                    else replyError(replyProxy, id, "切换失败")
+                    require(!editing && !controlling) { "请先结束当前编辑或控制" }
+                    val target = payload?.optString("layoutId", "") ?: ""
+                    require(target in layouts.profiles) { "布局不存在" }
+                    require(persist(layouts.copy(selected = target))) { "切换失败" }
+                    replyOk(replyProxy, id, JSONObject())
                 }
-                "createLayout" -> {
+                "createLayout", "copyLayout" -> {
+                    require(!editing && !controlling) { "请先结束当前编辑或控制" }
                     val name = payload?.optString("name", "")?.trim() ?: ""
-                    val template = payload?.optString("template", "方向键") ?: "方向键"
-                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
-                    else if (name.isEmpty() || name.length > 40 || name in layouts.profiles) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
-                    else if (persist(LayoutCollection(name, layouts.profiles + (name to templateVariants(template))))) replyOk(replyProxy, id, JSONObject())
-                    else replyError(replyProxy, id, "创建失败")
-                }
-                "copyLayout" -> {
-                    val name = payload?.optString("name", "")?.trim() ?: ""
-                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
-                    else if (name.isEmpty() || name.length > 40 || name in layouts.profiles) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
-                    else if (persist(LayoutCollection(name, layouts.profiles + (name to layouts.current)))) replyOk(replyProxy, id, JSONObject())
-                    else replyError(replyProxy, id, "复制失败")
+                    val variants = if (type == "copyLayout") layouts.current else if (payload?.has("templateId") == true) templateRepository.load().firstOrNull { it.id == payload.getString("templateId") }?.variants ?: error("模板不存在")
+                        else templateVariants(payload?.optString("template", "方向键") ?: "方向键")
+                    require(persist(layouts.add(name, variants))) { "创建失败" }
+                    replyOk(replyProxy, id, JSONObject())
                 }
                 "renameLayout" -> {
+                    require(!editing && !controlling) { "请先结束当前编辑或控制" }
                     val name = payload?.optString("name", "")?.trim() ?: ""
-                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
-                    else if (name.isEmpty() || name.length > 40 || (name != layouts.selected && name in layouts.profiles)) replyError(replyProxy, id, "请输入 1-40 个字符且未使用的名称")
-                    else {
-                        val variants = layouts.profiles.getValue(layouts.selected)
-                        val profiles = layouts.profiles - layouts.selected + (name to variants)
-                        if (persist(LayoutCollection(name, profiles))) replyOk(replyProxy, id, JSONObject())
-                        else replyError(replyProxy, id, "重命名失败")
-                    }
+                    require(name.isNotBlank() && name.length <= 40) { "请输入 1-40 个字符的名称" }
+                    require(persist(layouts.copy(names = layouts.names + (layouts.selected to name)))) { "重命名失败" }
+                    replyOk(replyProxy, id, JSONObject())
                 }
                 "deleteLayout" -> {
-                    val name = payload?.optString("name", "") ?: ""
-                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
-                    else if (name != layouts.selected) replyError(replyProxy, id, "当前布局已改变，请重新确认删除")
-                    else if (layouts.profiles.size <= 1) replyError(replyProxy, id, "至少保留一个布局")
-                    else {
-                        val profiles = layouts.profiles - layouts.selected
-                        if (persist(LayoutCollection(profiles.keys.first(), profiles))) replyOk(replyProxy, id, JSONObject())
-                        else replyError(replyProxy, id, "删除失败")
-                    }
+                    require(!editing && !controlling) { "请先结束当前编辑或控制" }
+                    require(payload?.optString("layoutId", "") == layouts.selected) { "当前布局已改变，请重新确认删除" }
+                    require(layouts.profiles.size > 1) { "至少保留一个布局" }
+                    val profiles = layouts.profiles - layouts.selected
+                    require(persist(layouts.copy(selected = profiles.keys.first(), profiles = profiles, names = layouts.names - layouts.selected))) { "删除失败" }
+                    replyOk(replyProxy, id, JSONObject())
                 }
                 "exportLayouts" -> {
                     if (fileAction != null) replyError(replyProxy, id, "请先完成文件选择")
@@ -830,7 +1070,7 @@ class MainActivity : Activity() {
                         val shape = current.buttons.firstOrNull { it.id == original.id && it.kind == original.kind }
                             ?: requireNotNull(editorBaseline).getValue(other).buttons.first { it.id == original.id }
                         shape.copy(label = original.label, gestures = original.gestures,
-                            slider = original.slider?.copy(axis = shape.slider?.axis ?: "vertical"))
+                            slider = original.slider?.copy(axis = shape.slider?.axis ?: "vertical"), touchpad = original.touchpad, actions = original.actions)
                     }
                     current.copy(buttons = ordinary + regions)
                 }
@@ -842,20 +1082,16 @@ class MainActivity : Activity() {
     private fun templateVariants(name: String): Map<String, PadLayout> = when (name) {
         "WASD" -> listOf("portrait", "landscape").associateWith { PadLayout.wasd(it) }
         "阅读" -> listOf("portrait", "landscape").associateWith { PadLayout.reading(it) }
+        "触控板＋常用按键" -> listOf("portrait", "landscape").associateWith { PadLayout.touchpad(it) }
+        "触控板＋音量" -> listOf("portrait", "landscape").associateWith { PadLayout.touchpad(it, withVolume = true) }
         "空白" -> listOf("portrait", "landscape").associateWith { PadLayout.empty(it) }
         else -> LayoutRepository.defaults()
-    }
-
-    private fun uniqueProfileName(name: String, profiles: Map<String, Map<String, PadLayout>>): String {
-        if (name !in profiles) return name
-        var n = 2
-        while ("${name.take(40 - " ($n)".length)} ($n)" in profiles) n++
-        return "${name.take(40 - " ($n)".length)} ($n)"
     }
 
     private fun persist(next: LayoutCollection): Boolean = try {
         layoutRepository.save(next)
         layouts = next
+        controlHistory.reconcile(next.profiles.keys)
         true
     } catch (e: Exception) {
         toast("保存失败：${e.message}")
@@ -931,14 +1167,13 @@ class MainActivity : Activity() {
 
     private fun importFrom(uri: android.net.Uri): Int {
         val imported = LayoutRepository.decodeCollection(readImportText(uri))
-        var profiles = layouts.profiles
+        var next = layouts
         var selected = layouts.selected
-        imported.profiles.forEach { (name, variants) ->
-            val unique = uniqueProfileName(name, profiles)
-            profiles = profiles + (unique to variants)
-            if (name == imported.selected) selected = unique
+        imported.profiles.forEach { (id, variants) ->
+            next = next.add(imported.nameOf(id), variants)
+            if (id == imported.selected) selected = next.selected
         }
-        require(persist(LayoutCollection(selected, profiles))) { "无法保存导入的布局" }
+        require(persist(next.copy(selected = selected))) { "无法保存导入的布局" }
         return imported.profiles.size
     }
 
@@ -1088,7 +1323,19 @@ class MainActivity : Activity() {
                 maxOf(cutout?.safeInsetLeft ?: 0, insets?.systemWindowInsetLeft ?: 0)
             )
         }
+        val stableEdges = if (Build.VERSION.SDK_INT >= 30) {
+            val stable = insets?.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            intArrayOf(stable?.top ?: edges[0], stable?.right ?: edges[1], stable?.bottom ?: edges[2], stable?.left ?: edges[3])
+        } else edges
         val density = resources.displayMetrics.density
+        val imeBottom = if (Build.VERSION.SDK_INT >= 30) insets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0 else {
+            val visible = android.graphics.Rect()
+            view.getWindowVisibleDisplayFrame(visible)
+            (window.decorView.height - visible.bottom).coerceAtLeast(0).takeIf { it > 100 * density } ?: 0
+        }
+        val imeVisible = if (Build.VERSION.SDK_INT >= 30) insets?.isVisible(WindowInsets.Type.ime()) == true else imeBottom > 0
+        val alreadyResized = (window.decorView.height - view.height).coerceAtLeast(0)
+        val imeCover = if (imeVisible) (imeBottom - alreadyResized).coerceAtLeast(0) / density else 0f
         val top = edges[0] / density
         val right = edges[1] / density
         val bottom = edges[2] / density
@@ -1096,10 +1343,16 @@ class MainActivity : Activity() {
         view.evaluateJavascript("""
             (function() {
                 const style = document.documentElement.style;
+                style.setProperty('--dock-safe-top', '${stableEdges[0] / density}px');
+                style.setProperty('--dock-safe-right', '${stableEdges[1] / density}px');
+                style.setProperty('--dock-safe-bottom', '${stableEdges[2] / density}px');
+                style.setProperty('--dock-safe-left', '${stableEdges[3] / density}px');
                 style.setProperty('--native-safe-top', '${top}px');
                 style.setProperty('--native-safe-right', '${right}px');
                 style.setProperty('--native-safe-bottom', '${bottom}px');
                 style.setProperty('--native-safe-left', '${left}px');
+                window.KeyPadInsets = {imeCover: $imeCover, imeVisible: $imeVisible, orientation: '${orientation()}'};
+                window.dispatchEvent(new Event('keypad-insets'));
             })();
         """.trimIndent(), null)
     }
@@ -1108,7 +1361,20 @@ class MainActivity : Activity() {
         vibrator?.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
-    private fun settingsJson() = JSONObject().put("keyVibrate", keyVibrate).put("gestureVibrate", gestureVibrate)
+    private fun dockPosition(direction: String): JSONObject = runCatching {
+        val position = JSONObject(prefs.getString("dock.position.$direction", "{}") ?: "{}")
+        val x = position.getDouble("x"); val y = position.getDouble("y")
+        require(x.isFinite() && y.isFinite() && x in 0.0..1.0 && y in 0.0..1.0)
+        position
+    }.getOrElse { JSONObject().put("x", 0.5).put("y", 0.0) }
+
+    private fun dockEntryVisible() = prefs.getBoolean("dockEntryVisible", prefs.getString("controlDockMode", "micro") != "full")
+
+    private fun settingsJson() = JSONObject()
+        .put("dockHandlePositions", JSONObject().put("portrait", dockPosition("portrait")).put("landscape", dockPosition("landscape")))
+        .put("dockEntryVisible", dockEntryVisible())
+        .put("dockHapticEnabled", prefs.getBoolean("dockHapticEnabled", false))
+        .put("keyVibrate", keyVibrate).put("gestureVibrate", gestureVibrate)
         .put("appearance", JSONObject().put("enabled", prefs.getBoolean("appearance.enabled", true))
             .put("themeId", prefs.getString("appearance.themeId", "cream")?.takeIf {
                 it in setOf("cream", "candy", "forest", "ocean", "lavender", "graphite") } ?: "cream")
@@ -1173,13 +1439,14 @@ class MainActivity : Activity() {
     }
 
     private fun cancelSliderTouches() {
+        macroRunner.cancel()
         (sliderTouches.values + pendingSliderTouches).toSet().forEach { releaseSliderTouch(it) }
         sliderTouches.clear()
         pendingSliderTouches.clear()
     }
 
     private fun resumeInput() {
-        if (!controlling || !inputSuspended || !resumed || !hasWindowFocus()) return
+        if (!controlling || dockPaused || !inputSuspended || !resumed || !hasWindowFocus()) return
         inputSuspended = false
         webView?.evaluateJavascript("window.KeyPadNavigation?.onInputResumed?.();", null)
     }

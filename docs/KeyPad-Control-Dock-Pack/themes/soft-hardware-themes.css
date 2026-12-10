@@ -1,0 +1,139 @@
+/* Theme colors only; no control behavior. */
+ :root, [data-theme="cream"] {
+  --sh-background: #EAE5D8;
+  --sh-panel: #F3EDDF;
+  --sh-key-face: #F1E6CE;
+  --sh-key-edge: #B8AA8E;
+  --sh-key-ink: #574B37;
+  --sh-gesture-face: #E8DCC0;
+  --sh-gesture-rim: #BBAD91;
+  --sh-gesture-ink: #685536;
+  --sh-slider-face: #C4D2B9;
+  --sh-slider-edge: #879E83;
+  --sh-slider-ink: #40583C;
+  --sh-active: #718B64;
+  --sh-trace: #FFF9E9;
+  --sh-accent: #E99A64;
+  --sh-accent-edge: #B96939;
+  --sh-accent-ink: #673D28;
+  --sh-action-face: #A5B3CC;
+  --sh-action-edge: #747F91;
+  --sh-action-ink: #3C4C68;
+  --sh-text: #384239;
+  --sh-muted: #646F62;
+}
+[data-theme="candy"] {
+  --sh-background: #F4E4DF;
+  --sh-panel: #FAEEE9;
+  --sh-key-face: #EFA584;
+  --sh-key-edge: #C17757;
+  --sh-key-ink: #663A27;
+  --sh-gesture-face: #F0B7AB;
+  --sh-gesture-rim: #CA9188;
+  --sh-gesture-ink: #793F38;
+  --sh-slider-face: #CFBFE6;
+  --sh-slider-edge: #A193BA;
+  --sh-slider-ink: #503E70;
+  --sh-active: #B26660;
+  --sh-trace: #FFF3E9;
+  --sh-accent: #E9CB83;
+  --sh-accent-edge: #B59A5E;
+  --sh-accent-ink: #655026;
+  --sh-action-face: #B8CBE0;
+  --sh-action-edge: #8097B5;
+  --sh-action-ink: #344E6B;
+  --sh-text: #384239;
+  --sh-muted: #646F62;
+}
+[data-theme="forest"] {
+  --sh-background: #E2E6DA;
+  --sh-panel: #EEF0E7;
+  --sh-key-face: #B5C8A4;
+  --sh-key-edge: #829871;
+  --sh-key-ink: #3D5135;
+  --sh-gesture-face: #C8D6BB;
+  --sh-gesture-rim: #A1B295;
+  --sh-gesture-ink: #4E6746;
+  --sh-slider-face: #BDD0A9;
+  --sh-slider-edge: #839C74;
+  --sh-slider-ink: #3B5635;
+  --sh-active: #6C895D;
+  --sh-trace: #F2F7EB;
+  --sh-accent: #D6AD79;
+  --sh-accent-edge: #A68556;
+  --sh-accent-ink: #664A27;
+  --sh-action-face: #E0E8D4;
+  --sh-action-edge: #A2B393;
+  --sh-action-ink: #41573B;
+  --sh-text: #384239;
+  --sh-muted: #646F62;
+}
+[data-theme="ocean"] {
+  --sh-background: #DCE3E9;
+  --sh-panel: #EBF0F3;
+  --sh-key-face: #617E9C;
+  --sh-key-edge: #3A526A;
+  --sh-key-ink: #F5F8FA;
+  --sh-gesture-face: #7E9BB6;
+  --sh-gesture-rim: #536F8A;
+  --sh-gesture-ink: #203D57;
+  --sh-slider-face: #A3BED0;
+  --sh-slider-edge: #66859F;
+  --sh-slider-ink: #29485F;
+  --sh-active: #395D7C;
+  --sh-trace: #F0F6FC;
+  --sh-accent: #E0B587;
+  --sh-accent-edge: #AA855F;
+  --sh-accent-ink: #5F4328;
+  --sh-action-face: #9BB5CC;
+  --sh-action-edge: #68859F;
+  --sh-action-ink: #293F57;
+  --sh-text: #384239;
+  --sh-muted: #646F62;
+}
+[data-theme="lavender"] {
+  --sh-background: #EAE5F0;
+  --sh-panel: #F4EFF7;
+  --sh-key-face: #C9C0DF;
+  --sh-key-edge: #9386B2;
+  --sh-key-ink: #504367;
+  --sh-gesture-face: #CEC4E1;
+  --sh-gesture-rim: #A79ABB;
+  --sh-gesture-ink: #5C4B77;
+  --sh-slider-face: #DCCFE7;
+  --sh-slider-edge: #A99AB9;
+  --sh-slider-ink: #59456F;
+  --sh-active: #8573A6;
+  --sh-trace: #FCF6FF;
+  --sh-accent: #E3AEAE;
+  --sh-accent-edge: #B47D7D;
+  --sh-accent-ink: #683E42;
+  --sh-action-face: #E0D6ED;
+  --sh-action-edge: #AFA0C1;
+  --sh-action-ink: #51436C;
+  --sh-text: #384239;
+  --sh-muted: #646F62;
+}
+[data-theme="graphite"] {
+  --sh-background: #393C3C;
+  --sh-panel: #414545;
+  --sh-key-face: #494B4C;
+  --sh-key-edge: #262829;
+  --sh-key-ink: #F1F0EA;
+  --sh-gesture-face: #505655;
+  --sh-gesture-rim: #252A2A;
+  --sh-gesture-ink: #D7E0DA;
+  --sh-slider-face: #636B68;
+  --sh-slider-edge: #363C3A;
+  --sh-slider-ink: #F0F4EE;
+  --sh-active: #859E7E;
+  --sh-trace: #ECF5E9;
+  --sh-accent: #BD9274;
+  --sh-accent-edge: #785B49;
+  --sh-accent-ink: #30251F;
+  --sh-action-face: #626867;
+  --sh-action-edge: #343A39;
+  --sh-action-ink: #EEF0EA;
+  --sh-text: #EFF0EA;
+  --sh-muted: #C7CEC8;
+}

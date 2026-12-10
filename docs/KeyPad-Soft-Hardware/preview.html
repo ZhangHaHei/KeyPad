@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="cream">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KeyPad / Soft Hardware</title>
+<style>
+/* Theme colors only; no control behavior. */
+ :root, [data-theme="cream"] {
+  --sh-background: #EAE5D8;
+  --sh-panel: #F3EDDF;
+  --sh-key-face: #F1E6CE;
+  --sh-key-edge: #B8AA8E;
+  --sh-key-ink: #574B37;
+  --sh-gesture-face: #E8DCC0;
+  --sh-gesture-rim: #BBAD91;
+  --sh-gesture-ink: #685536;
+  --sh-slider-face: #C4D2B9;
+  --sh-slider-edge: #879E83;
+  --sh-slider-ink: #40583C;
+  --sh-active: #718B64;
+  --sh-trace: #FFF9E9;
+  --sh-accent: #E99A64;
+  --sh-accent-edge: #B96939;
+  --sh-accent-ink: #673D28;
+  --sh-action-face: #A5B3CC;
+  --sh-action-edge: #747F91;
+  --sh-action-ink: #3C4C68;
+  --sh-text: #384239;
+  --sh-muted: #646F62;
+}
+[data-theme="candy"] {
+  --sh-background: #F4E4DF;
+  --sh-panel: #FAEEE9;
+  --sh-key-face: #EFA584;
+  --sh-key-edge: #C17757;
+  --sh-key-ink: #663A27;
+  --sh-gesture-face: #F0B7AB;
+  --sh-gesture-rim: #CA9188;
+  --sh-gesture-ink: #793F38;
+  --sh-slider-face: #CFBFE6;
+  --sh-slider-edge: #A193BA;
+  --sh-slider-ink: #503E70;
+  --sh-active: #B26660;
+  --sh-trace: #FFF3E9;
+  --sh-accent: #E9CB83;
+  --sh-accent-edge: #B59A5E;
+  --sh-accent-ink: #655026;
+  --sh-action-face: #B8CBE0;
+  --sh-action-edge: #8097B5;
+  --sh-action-ink: #344E6B;
+  --sh-text: #384239;
+  --sh-muted: #646F62;
+}
+[data-theme="forest"] {
+  --sh-background: #E2E6DA;
+  --sh-panel: #EEF0E7;
+  --sh-key-face: #B5C8A4;
+  --sh-key-edge: #829871;
+  --sh-key-ink: #3D5135;
+  --sh-gesture-face: #C8D6BB;
+  --sh-gesture-rim: #A1B295;
+  --sh-gesture-ink: #4E6746;
+  --sh-slider-face: #BDD0A9;
+  --sh-slider-edge: #839C74;
+  --sh-slider-ink: #3B5635;
+  --sh-active: #6C895D;
+  --sh-trace: #F2F7EB;
+  --sh-accent: #D6AD79;
+  --sh-accent-edge: #A68556;
+  --sh-accent-ink: #664A27;
+  --sh-action-face: #E0E8D4;
+  --sh-action-edge: #A2B393;
+  --sh-action-ink: #41573B;
+  --sh-text: #384239;
+  --sh-muted: #646F62;
+}
+[data-theme="ocean"] {
+  --sh-background: #DCE3E9;
+  --sh-panel: #EBF0F3;
+  --sh-key-face: #617E9C;
+  --sh-key-edge: #3A526A;
+  --sh-key-ink: #F5F8FA;
+  --sh-gesture-face: #7E9BB6;
+  --sh-gesture-rim: #536F8A;
+  --sh-gesture-ink: #203D57;
+  --sh-slider-face: #A3BED0;
+  --sh-slider-edge: #66859F;
+  --sh-slider-ink: #29485F;
+  --sh-active: #395D7C;
+  --sh-trace: #F0F6FC;
+  --sh-accent: #E0B587;
+  --sh-accent-edge: #AA855F;
+  --sh-accent-ink: #5F4328;
+  --sh-action-face: #9BB5CC;
+  --sh-action-edge: #68859F;
+  --sh-action-ink: #293F57;
+  --sh-text: #384239;
+  --sh-muted: #646F62;
+}
+[data-theme="lavender"] {
+  --sh-background: #EAE5F0;
+  --sh-panel: #F4EFF7;
+  --sh-key-face: #C9C0DF;
+  --sh-key-edge: #9386B2;
+  --sh-key-ink: #504367;
+  --sh-gesture-face: #CEC4E1;
+  --sh-gesture-rim: #A79ABB;
+  --sh-gesture-ink: #5C4B77;
+  --sh-slider-face: #DCCFE7;
+  --sh-slider-edge: #A99AB9;
+  --sh-slider-ink: #59456F;
+  --sh-active: #8573A6;
+  --sh-trace: #FCF6FF;
+  --sh-accent: #E3AEAE;
+  --sh-accent-edge: #B47D7D;
+  --sh-accent-ink: #683E42;
+  --sh-action-face: #E0D6ED;
+  --sh-action-edge: #AFA0C1;
+  --sh-action-ink: #51436C;
+  --sh-text: #384239;
+  --sh-muted: #646F62;
+}
+[data-theme="graphite"] {
+  --sh-background: #393C3C;
+  --sh-panel: #414545;
+  --sh-key-face: #494B4C;
+  --sh-key-edge: #262829;
+  --sh-key-ink: #F1F0EA;
+  --sh-gesture-face: #505655;
+  --sh-gesture-rim: #252A2A;
+  --sh-gesture-ink: #D7E0DA;
+  --sh-slider-face: #636B68;
+  --sh-slider-edge: #363C3A;
+  --sh-slider-ink: #F0F4EE;
+  --sh-active: #859E7E;
+  --sh-trace: #ECF5E9;
+  --sh-accent: #BD9274;
+  --sh-accent-edge: #785B49;
+  --sh-accent-ink: #30251F;
+  --sh-action-face: #626867;
+  --sh-action-edge: #343A39;
+  --sh-action-ink: #EEF0EA;
+  --sh-text: #EFF0EA;
+  --sh-muted: #C7CEC8;
+}
+
+*{box-sizing:border-box}body{margin:0;padding:24px 16px;font-family:system-ui,sans-serif;background:var(--sh-background);color:var(--sh-text);transition:background .2s,color .2s}main{max-width:790px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--sh-key-edge);padding:8px 0 20px}h1{font-size:32px;margin:0;letter-spacing:-1.6px}h1 span{color:var(--sh-accent)}.meta{color:var(--sh-muted);font-size:12px;margin-top:4px;letter-spacing:.6px}select{max-width:145px;font:inherit;font-size:14px;padding:9px 12px;border:1px solid var(--sh-key-edge);border-radius:10px;background:var(--sh-panel);color:var(--sh-text)}.board{display:grid;grid-template-columns:minmax(0,1fr) 85px;gap:16px;margin:24px 0 20px}.label{font-size:10px;letter-spacing:1.6px;color:var(--sh-muted);font-weight:700;margin-bottom:10px}.pad{height:clamp(210px,44vw,290px);position:relative;overflow:hidden;border:2px solid var(--sh-gesture-rim);border-radius:23px;background:var(--sh-gesture-face);box-shadow:inset 2px 4px 9px #0002,0 2px 0 #fff6;touch-action:none;cursor:grab;color:var(--sh-gesture-ink);user-select:none}.pad:before{content:"";position:absolute;inset:7px;border:1px solid #ffffff44;border-radius:16px;pointer-events:none}.dots{position:absolute;inset:15px;border-radius:14px;background-image:radial-gradient(circle,currentColor .8px,transparent 1px);background-size:12px 12px;opacity:.18;pointer-events:none}.dir{position:absolute;font-size:18px;font-weight:650;padding:7px 10px;border-radius:10px;pointer-events:none;z-index:2;transition:background 100ms,color 100ms}.dir small{font-size:11px}.up{top:8px;left:50%;transform:translateX(-50%)}.down{bottom:8px;left:50%;transform:translateX(-50%)}.left{left:5px;top:50%;transform:translateY(-50%)}.right{right:5px;top:50%;transform:translateY(-50%)}.dir.active{background:var(--sh-active);color:var(--sh-trace);outline:1px solid var(--sh-gesture-ink)}.center{position:absolute;inset:0;display:grid;place-content:center;pointer-events:none;color:var(--sh-gesture-ink);opacity:.65;text-align:center}.center i{display:block;width:30px;height:30px;border:1px solid currentColor;border-radius:50%;margin:auto auto 8px;box-shadow:0 0 0 6px #ffffff20}.center i:before{content:"";display:block;width:5px;height:5px;border-radius:50%;margin:11px auto;background:currentColor}.center small{font-size:9px;letter-spacing:2px}.pad.touch .center{opacity:.15}.trace{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity 180ms}.pad.touch .trace{opacity:1;transition:none}.trace path,.trace circle{stroke:var(--sh-trace)}.trace circle{fill:var(--sh-trace)}.slide{height:clamp(210px,44vw,290px);border-radius:30px;border:1px solid #ffffff44;background:var(--sh-slider-face);color:var(--sh-slider-ink);box-shadow:0 4px 0 var(--sh-slider-edge),inset 0 1px 1px #ffffff88;position:relative;display:flex;align-items:center;justify-content:space-between;flex-direction:column;padding:20px 0;touch-action:none;cursor:ns-resize;user-select:none}.slide .sign{font-size:30px;font-weight:500;pointer-events:none;line-height:1}.slide .middle{pointer-events:none;width:34px;height:34px;border-radius:50%;background:#ffffff55;display:grid;place-items:center;font-size:20px}.ticks{display:flex;gap:5px;flex-direction:column;pointer-events:none}.ticks i{width:19px;height:2px;border-radius:3px;background:currentColor;opacity:.28}.ticks.lit i{opacity:1;background:var(--sh-trace)}.keys{display:grid;grid-template-columns:1fr 1.3fr 2fr;gap:11px}.key{--face:var(--sh-key-face);--edge:var(--sh-key-edge);--ink:var(--sh-key-ink);height:65px;border:1px solid #ffffff66;border-radius:14px;background:var(--face);color:var(--ink);box-shadow:0 6px 0 var(--edge),0 8px 10px #0001,inset 0 1px 2px #ffffff77;font:700 17px system-ui;touch-action:none;user-select:none;transition:transform 100ms,box-shadow 100ms;cursor:pointer}.key.accent{--face:var(--sh-accent);--edge:var(--sh-accent-edge);--ink:var(--sh-accent-ink)}.key.action{--face:var(--sh-action-face);--edge:var(--sh-action-edge);--ink:var(--sh-action-ink)}.key.active{transform:translateY(5px) scale(.98,.97);box-shadow:0 1px 0 var(--edge),inset 0 2px 5px #0002}.foot{margin-top:28px;padding-top:15px;border-top:1px solid var(--sh-key-edge);display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;color:var(--sh-muted);font-size:12px}.hint{font-size:13px;color:var(--sh-muted);line-height:1.6;margin:17px 0}.status{color:var(--sh-text);font-weight:650}button:focus-visible,select:focus-visible{outline:2px solid var(--sh-text);outline-offset:3px}@media(min-width:640px){.board{grid-template-columns:minmax(0,1fr) 104px;gap:22px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<header><div><h1>keypad<span>.</span></h1><div class="meta">SOFT HARDWARE / 外观交互实验</div></div><select id="theme" aria-label="主题"><option value="cream">奶油复古</option><option value="candy">糖果积木</option><option value="forest">森林</option><option value="ocean">深海</option><option value="lavender">薰衣草</option><option value="graphite">石墨</option></select></header>
+<div class="board"><section><div class="label">01 / TOUCH SURFACE</div><div class="pad" id="pad"><div class="dots"></div><div class="dir up" data-dir="W">↑ <small>W</small></div><div class="dir left" data-dir="A">← <small>A</small></div><div class="dir right" data-dir="D"><small>D</small> →</div><div class="dir down" data-dir="S">↓ <small>S</small></div><div class="center"><i></i><small>SWIPE</small></div><svg class="trace" aria-hidden="true"><path id="line" fill="none" stroke-width="6" stroke-linecap="round"/><circle id="halo" r="20" fill-opacity=".22" stroke-width="1.2"/><circle id="tip" r="6"/></svg></div></section>
+<section><div class="label">02 / SLIDE</div><div class="slide" id="slide" aria-label="相对音量调节"><span class="sign">+</span><div class="ticks" id="plus"><i></i><i></i><i></i></div><div class="middle">♪</div><div class="ticks" id="minus"><i></i><i></i><i></i></div><span class="sign">−</span></div></section></div>
+<div class="label">03 / ACTION</div><div class="keys"><button class="key accent" data-key="ESC">esc</button><button class="key" data-key="ENTER">enter ↵</button><button class="key action" data-key="SPACE">SPACE</button></div>
+<div class="foot"><span class="status" id="status" role="status">等待触摸</span><span>仅外观演示 · 无蓝牙连接</span></div>
+<p class="hint">在手势区任意位置开始滑动；拖动右侧调节条，或点击上、下、中心。按住实体风格键帽观察下沉反馈。切换主题不会改变控件的映射。原型仅演示 UI 状态，不代表实际 HID 行为或性能。</p>
+</main><script>
+const $=s=>document.querySelector(s), pad=$('#pad'), slide=$('#slide'), status=$('#status'), dirs=[...document.querySelectorAll('.dir')], keys=[...document.querySelectorAll('.key')];
+let gesture=null, slider=null, pressed=new Map(), held=null, lastAction='', flashTimer=null, longTimer=null, repeatTimer=null;
+$('#theme').addEventListener('change',e=>document.documentElement.dataset.theme=e.target.value);
+function draw(){let a=[...new Set([held,...pressed.values()].filter(Boolean))];status.textContent=[a.length?'按下：'+a.join(' + '):gesture?'触摸感应中':'',lastAction].filter(Boolean).join(' · ')||'等待触摸';dirs.forEach(el=>el.classList.toggle('active',el.dataset.dir===held));keys.forEach(el=>el.classList.toggle('active',[...pressed.values()].includes(el.dataset.key)))}
+function point(e){let r=pad.getBoundingClientRect();return {x:Math.max(0,Math.min(r.width,e.clientX-r.left)),y:Math.max(0,Math.min(r.height,e.clientY-r.top))}}
+function trace(a,b){$('#line').setAttribute('d',`M${a.x} ${a.y} L${b.x} ${b.y}`);for(const c of [$('#halo'),$('#tip')]){c.setAttribute('cx',b.x);c.setAttribute('cy',b.y)}}
+pad.addEventListener('pointerdown',e=>{if(gesture)return;e.preventDefault();let a=point(e);gesture={id:e.pointerId,...a};pad.setPointerCapture(e.pointerId);pad.classList.add('touch');trace(a,a);draw()});
+pad.addEventListener('pointermove',e=>{if(gesture?.id!==e.pointerId)return;let b=point(e),dx=b.x-gesture.x,dy=b.y-gesture.y;trace(gesture,b);if(!held&&Math.max(Math.abs(dx),Math.abs(dy))>=19)held=Math.abs(dx)>Math.abs(dy)?(dx>0?'D':'A'):(dy>0?'S':'W');draw()});
+function endPad(e){if(gesture?.id===e.pointerId){gesture=null;held=null;pad.classList.remove('touch');draw()}}
+for(let t of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(t,endPad);
+keys.forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);pressed.set(e.pointerId,b.dataset.key);draw()});for(let t of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,e=>{pressed.delete(e.pointerId);draw()});b.addEventListener('keydown',e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();pressed.set('keyboard-'+b.dataset.key,b.dataset.key);draw()}});b.addEventListener('keyup',e=>{if([' ','Enter'].includes(e.key)){pressed.delete('keyboard-'+b.dataset.key);draw()}});b.addEventListener('blur',()=>{pressed.delete('keyboard-'+b.dataset.key);draw()})});
+function zone(e){let r=slide.getBoundingClientRect(),p=(e.clientY-r.top)/r.height;return p<.30?1:p>.70?-1:0}
+function send(dir,n=1){lastAction=dir>0?'VOLUME UP × '+n:dir<0?'VOLUME DOWN × '+n:'MUTE / TOGGLE';$('#plus').classList.toggle('lit',dir>0);$('#minus').classList.toggle('lit',dir<0);clearTimeout(flashTimer);flashTimer=setTimeout(()=>{$('#plus').classList.remove('lit');$('#minus').classList.remove('lit')},160);draw()}
+function stopTimers(){clearTimeout(longTimer);clearInterval(repeatTimer);longTimer=repeatTimer=null}
+slide.addEventListener('pointerdown',e=>{if(slider)return;e.preventDefault();slider={id:e.pointerId,start:e.clientY,last:e.clientY,acc:0,mode:'pending',zone:zone(e)};slide.setPointerCapture(e.pointerId);if(slider.zone)longTimer=setTimeout(()=>{if(!slider||slider.mode!=='pending')return;slider.mode='hold';send(slider.zone);repeatTimer=setInterval(()=>{if(slider?.mode==='hold')send(slider.zone)},120)},500)});
+slide.addEventListener('pointermove',e=>{if(slider?.id!==e.pointerId)return;if(slider.mode==='hold')return;slider.acc+=slider.last-e.clientY;slider.last=e.clientY;if(slider.mode==='pending'&&Math.abs(slider.start-e.clientY)>=8){slider.mode='drag';stopTimers()}if(slider.mode==='drag'){let n=Math.trunc(slider.acc/16);if(n){send(Math.sign(n),Math.abs(n));slider.acc-=n*16}}});
+function endSlide(e,tap){if(slider?.id!==e.pointerId)return;let s=slider;stopTimers();slider=null;if(tap&&s.mode==='pending')send(s.zone);draw()}
+slide.addEventListener('pointerup',e=>endSlide(e,true));for(let t of ['pointercancel','lostpointercapture'])slide.addEventListener(t,e=>endSlide(e,false));
+function reset(){stopTimers();clearTimeout(flashTimer);gesture=slider=held=null;pressed.clear();lastAction='';pad.classList.remove('touch');$('#plus').classList.remove('lit');$('#minus').classList.remove('lit');draw()}
+window.addEventListener('blur',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
+</script></body></html>
