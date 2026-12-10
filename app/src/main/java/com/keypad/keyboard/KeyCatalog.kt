@@ -27,12 +27,19 @@ object KeyCatalog {
         put("VOLUME_UP", consumerUsages[0])
         put("VOLUME_DOWN", consumerUsages[1])
         put("MUTE", consumerUsages[2])
+        put("MOUSE_LEFT", MOUSE_LEFT)
+        put("MOUSE_RIGHT", MOUSE_RIGHT)
         put("WHEEL_UP", WHEEL_UP)
         put("WHEEL_DOWN", WHEEL_DOWN)
     }
+    const val MOUSE_LEFT = 0x30001
+    const val MOUSE_RIGHT = 0x30002
+    fun isMouse(usage: Int) = usage == MOUSE_LEFT || usage == MOUSE_RIGHT
+    fun mouseBit(usage: Int) = when (usage) { MOUSE_LEFT -> 1; MOUSE_RIGHT -> 2; else -> 0 }
     val fiveKeys = linkedMapOf("up" to 0x52, "left" to 0x50, "down" to 0x51, "right" to 0x4F, "space" to 0x2C)
 
     private val labels = mapOf(
+        "MOUSE_LEFT" to "鼠标左键", "MOUSE_RIGHT" to "鼠标右键",
         "VOLUME_UP" to "Volume Up", "VOLUME_DOWN" to "Volume Down", "MUTE" to "Mute",
         "WHEEL_UP" to "Wheel Up", "WHEEL_DOWN" to "Wheel Down",
         "ENTER" to "Enter", "ESC" to "Esc", "BACKSPACE" to "Backspace", "TAB" to "Tab", "SPACE" to "Space",

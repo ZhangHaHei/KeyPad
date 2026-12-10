@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 205" width="340" height="205">
+
+<rect width="340" height="205" rx="16" fill="#eae7da"/>
+<path d="M0 126 Q80 99 170 129 T340 110 V205 H0Z" fill="#c5d2b6"/>
+<path d="M0 171 Q90 125 181 165 T340 150" fill="none" stroke="#e8d9b9" stroke-width="24"/>
+<rect x="21" y="38" width="75" height="59" rx="12" fill="#b9a580"/>
+<rect x="21" y="31" width="75" height="59" rx="12" fill="#eadbb8" stroke="#fff" stroke-opacity=".5"/>
+<text x="58.5" y="51" text-anchor="middle" font-size="9" fill="#786c54">HOME</text>
+<rect x="48" y="62" width="21" height="28" rx="4" fill="#9b977d"/>
+<rect x="30" y="61" width="12" height="13" rx="3" fill="#f7edc9"/>
+<rect x="240" y="55" width="75" height="59" rx="12" fill="#91a582"/>
+<rect x="240" y="48" width="75" height="59" rx="12" fill="#bfcdb1" stroke="#fff" stroke-opacity=".5"/>
+<text x="277.5" y="68" text-anchor="middle" font-size="9" fill="#786c54">ENTER</text>
+<rect x="267" y="79" width="21" height="28" rx="4" fill="#9b977d"/>
+<rect x="249" y="78" width="12" height="13" rx="3" fill="#f7edc9"/>
+<g transform="translate(166 139)">
+<path d="M-23 11 Q-45 20 -44 -4" stroke="#ab9e86" stroke-width="2" stroke-linecap="round" fill="none"/>
+<ellipse cx="0" cy="9" rx="30" ry="22" fill="#eee6d1" stroke="#b9ad94"/>
+<ellipse cx="20" cy="-9" rx="15" ry="16" fill="#f5edda"/>
+<circle cx="10" cy="-21" r="9" fill="#e4c6b6" stroke="#f5edda" stroke-width="4"/>
+<circle cx="27" cy="-21" r="8" fill="#e4c6b6" stroke="#f5edda" stroke-width="4"/>
+<circle cx="26" cy="-8" r="2" fill="#6c6b59"/>
+<circle cx="35" cy="-2" r="2.6" fill="#bc8e7b"/>
+<path d="M-9 -7 L7 26" stroke="#a18c6c" stroke-width="4"/>
+<rect x="-18" y="7" width="29" height="23" rx="4" fill="#b89569"/>
+<rect x="-14" y="3" width="22" height="15" rx="2" fill="#f6efda"/>
+<path d="M-14 3 L-3 11 L8 3" stroke="#bda78b" stroke-width="1" fill="none"/>
+<path d="M-14 28 L-19 34 M16 26 L20 32" stroke="#a79b84" stroke-width="3" stroke-linecap="round"/>
+</g>
+<path d="M24 155 v-14 M24 150 q-10 -2 -8 -9 M24 147 q10 -8 12 -3" fill="none" stroke="#849b76" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M293 180 v-14 M293 175 q-10 -2 -8 -9 M293 172 q10 -8 12 -3" fill="none" stroke="#849b76" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M121 72 v-14 M121 67 q-10 -2 -8 -9 M121 64 q10 -8 12 -3" fill="none" stroke="#849b76" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M215 93 v-14 M215 88 q-10 -2 -8 -9 M215 85 q10 -8 12 -3" fill="none" stroke="#849b76" stroke-width="1.7" stroke-linecap="round"/>
+<text x="170" y="192" font-size="9" letter-spacing="2" text-anchor="middle" fill="#829073">A LITTLE LETTER FOR YOU</text>
+</svg>

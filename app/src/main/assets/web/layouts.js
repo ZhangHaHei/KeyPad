@@ -15,18 +15,18 @@ const Layouts = {
     const list = document.getElementById('layout-list');
     list.innerHTML = '';
     const r = await Bridge.call('listLayouts');
-    document.getElementById('layout-delete').disabled = r.layouts.length <= 1;
-    r.layouts.forEach(name => {
+    document.getElementById('layout-delete').disabled = r.items.length <= 1;
+    r.items.forEach(({id, name}) => {
       const b = document.createElement('button');
-      b.textContent = name + (name === r.selected ? '（当前）' : '');
-      b.setAttribute('aria-current', String(name === r.selected));
-      b.addEventListener('click', () => this.select(name));
+      b.textContent = name + (id === r.selected ? '（当前）' : '');
+      b.setAttribute('aria-current', String(id === r.selected));
+      b.addEventListener('click', () => this.select(id));
       list.appendChild(b);
     });
   },
 
-  async select(name) {
-    try { await Bridge.call('selectLayout', { name }); this.msg(''); }
+  async select(layoutId) {
+    try { await Bridge.call('selectLayout', { layoutId }); this.msg(''); }
     catch (e) { this.msg(e.message); }
     await this.refresh();
     if (typeof refreshStatus === 'function') refreshStatus();
@@ -34,8 +34,8 @@ const Layouts = {
 
   create() {
     this.pickTemplate(template =>
-      this.promptName('新建布局 · ' + template, name =>
-        Bridge.call('createLayout', { name, template })
+      this.promptName('新建布局 · ' + template.name, name =>
+        Bridge.call('createLayout', { name, ...(template.id?{templateId:template.id}:{template:'空白'}) })
           .then(() => { this.msg('已创建'); this.refresh(); refreshStatus(); })));
   },
 
@@ -49,15 +49,15 @@ const Layouts = {
     Bridge.call('listLayouts').then(r =>
       this.promptName('重命名布局', name =>
         Bridge.call('renameLayout', { name })
-          .then(() => { this.msg('已重命名'); this.refresh(); refreshStatus(); }), r.selected));
+          .then(() => { this.msg('已重命名'); this.refresh(); refreshStatus(); }), r.items.find(item => item.id === r.selected)?.name));
   },
 
   async remove() {
     try {
       const r = await Bridge.call('listLayouts');
-      if (r.layouts.length <= 1) { this.msg('至少保留一个布局'); return; }
+      if (r.items.length <= 1) { this.msg('至少保留一个布局'); return; }
       this.deleteTarget = r.selected;
-      document.getElementById('layout-delete-description').textContent = `要删除「${r.selected}」及其横竖屏布局吗？删除后无法撤销。`;
+      document.getElementById('layout-delete-description').textContent = `要删除「${r.items.find(item => item.id === r.selected)?.name}」及其横竖屏布局吗？删除后无法撤销。`;
       document.getElementById('layout-delete-msg').textContent = '';
       Modal.open('layout-delete-confirm');
     }
@@ -68,7 +68,7 @@ const Layouts = {
     const button = document.getElementById('layout-delete-yes');
     button.disabled = true;
     try {
-      await Bridge.call('deleteLayout', { name: this.deleteTarget });
+      await Bridge.call('deleteLayout', { layoutId: this.deleteTarget });
       Modal.close('layout-delete-confirm');
       this.deleteTarget = null;
       this.msg('布局已删除');
@@ -88,17 +88,16 @@ const Layouts = {
     catch (e) { if (e.message !== '已取消文件选择') this.msg(e.message); }
   },
 
-  pickTemplate(callback) {
-    const modal = document.getElementById('template-picker');
-    const list = document.getElementById('template-list');
-    list.innerHTML = '';
-    ['方向键', 'WASD', '阅读', '空白'].forEach(t => {
-      const b = document.createElement('button');
-      b.textContent = t;
-      b.addEventListener('click', () => { Modal.close('template-picker'); callback(t); });
-      list.appendChild(b);
-    });
-    Modal.open('template-picker');
+  async pickTemplate(callback) {
+    const list = document.getElementById('template-list');list.replaceChildren();
+    try {
+      const {items}=await Bridge.call('listTemplates');
+      for(const item of items.length?items:[{id:null,name:'空白'}]) {
+        const button=document.createElement('button');button.textContent=item.name;
+        button.onclick=()=>{Modal.close('template-picker');callback(item);};list.append(button);
+      }
+      Modal.open('template-picker');
+    } catch(error){this.msg('模板读取失败：'+error.message);}
   },
 
   promptName(title, callback, initial) {

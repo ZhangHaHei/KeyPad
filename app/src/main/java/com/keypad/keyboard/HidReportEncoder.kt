@@ -27,10 +27,15 @@ object HidReportEncoder {
         return byteArrayOf(state.toByte())
     }
 
-    // Standard relative mouse body: buttons, X, Y, wheel. Only the wheel is exposed.
+    fun encodeMouse(buttons: Int, dx: Int = 0, dy: Int = 0, wheel: Int = 0, hWheel: Int = 0): ByteArray {
+        require(buttons in 0..7 && listOf(dx, dy, wheel, hWheel).all { it in -127..127 }) { "Invalid mouse report" }
+        return byteArrayOf(buttons.toByte(), dx.toByte(), dy.toByte(), wheel.toByte(), hWheel.toByte())
+    }
+
+    // Retained for callers sending standalone wheel reports.
     fun encodeWheel(delta: Int): ByteArray {
         require(delta in -127..127) { "Invalid wheel delta" }
-        return byteArrayOf(0, 0, 0, delta.toByte())
+        return encodeMouse(0, wheel = delta)
     }
 
     // Report mode: keyboard ID 1, consumer ID 2, mouse ID 3. Boot retains keyboard only.
@@ -54,6 +59,8 @@ object HidReportEncoder {
         0x75,0x05, 0x95,0x01, 0x81,0x01,
         0x05,0x01, 0x09,0x30, 0x09,0x31, 0x09,0x38,
         0x15,0x81, 0x25,0x7F, 0x75,0x08, 0x95,0x03, 0x81,0x06,
+        // Consumer AC Pan: standard relative horizontal wheel, fifth mouse byte.
+        0x05,0x0C, 0x0A,0x38,0x02, 0x95,0x01, 0x75,0x08, 0x81,0x06,
         0xC0,0xC0
     ).map { it.toByte() }.toByteArray()
 }

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>KeyPad · Hidden Control Dock</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ef;color:#39453a;font:14px system-ui,"Microsoft YaHei",sans-serif}main{max-width:1060px;margin:auto;padding:28px 18px 36px}h1{font-size:clamp(22px,4vw,34px);margin:10px 0 5px;letter-spacing:-.7px}.eyebrow{font-size:11px;letter-spacing:2px;font-weight:700;color:#747e70}p{line-height:1.7;color:#666e61;margin:6px 0 16px}.workspace{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:22px;align-items:start}.stage{display:flex;align-items:center;justify-content:center;min-width:0}.tools{padding:18px;border:1px solid #d5d8cd;border-radius:16px;background:#eeeee6}.tools h2{font-size:16px;margin:0 0 12px}.tools label{display:block;font-size:12px;font-weight:600;margin:12px 0 5px}.tools select,.tools>button{width:100%;font:inherit;border:1px solid #c2c8bb;border-radius:9px;background:#f7f5ef;color:#39453a;min-height:42px;padding:8px}.tools>button{margin-top:8px;cursor:pointer}.tools .check{display:flex;align-items:center;gap:8px;margin:12px 0}.tools .check input{accent-color:#6c895d}.event{font:11px/1.65 ui-monospace,monospace;white-space:pre-wrap;background:#e3e7dc;padding:10px;min-height:85px;border-radius:8px;overflow-wrap:anywhere}.tools p{font-size:11px;margin:8px 0}.device{--background:#eae6da;--panel:#f2eee3;--key-face:#f6efde;--key-edge:#bbae91;--key-ink:#66583e;--gesture-face:#cbd7bf;--gesture-rim:#a6b49d;--gesture-ink:#52694a;--slider-face:#bdcadd;--slider-edge:#8a9bb7;--slider-ink:#465f7d;--accent:#e8a47b;--accent-edge:#b87953;--accent-ink:#805036;--action-face:#b7c5dd;--action-edge:#8a9bb7;--action-ink:#405875;--text:#495443;--muted:#676e60;--active:#6b855e;--trace:#f2f7eb;--card0:#c9d5bd;--card1:#d5c8df;--card2:#e5c19f;--card3:#bdcadf;--ink0:#46583e;--ink1:#57486d;--ink2:#694a2f;--ink3:#425975;--open-ms:220ms;--close-ms:180ms;--enter-ms:160ms;position:relative;width:min(100%,370px);height:548px;overflow:hidden;border:7px solid #a8ac9f;border-radius:28px;background:var(--background);color:var(--text);isolation:isolate;user-select:none;box-shadow:0 8px 22px #59605019}.device.landscape{width:min(100%,650px);height:340px}.device.reduced{--open-ms:0ms;--close-ms:0ms;--enter-ms:0ms}.device button,.device select{font:inherit;color:inherit;cursor:pointer}.device button:focus-visible,.device select:focus-visible{outline:3px solid var(--active);outline-offset:2px}.device button:disabled{opacity:.45;cursor:default}.header{height:48px;display:flex;justify-content:center;align-items:center;position:relative;z-index:1}.handle{width:96px;height:48px;background:none;border:0;display:grid;place-items:center;touch-action:none;padding:0}.handle i{display:block;background:var(--muted);opacity:.48;border-radius:8px;width:44px;height:4px;transition:opacity .1s}.handle:hover i,.handle:focus-visible i{opacity:1}.device.full .handle i{opacity:0}.device.resident .handle i{display:none}.device.resident .handle{width:200px}.resident-label{display:none}.device.resident .resident-label{display:block;font-weight:650;font-size:12px}.corner{position:absolute;top:0;right:0;width:48px;height:48px;border:0;background:none;display:none;place-items:center}.corner i{width:7px;height:7px;border-radius:50%;background:var(--active)}.device.full .corner{display:grid}.device.full .corner i{opacity:0}.device.full .corner:focus-visible i{opacity:1}.canvas{position:absolute;inset:48px 14px 18px;display:flex;gap:12px;min-height:0;touch-action:none}.canvas.enter{animation:enter var(--enter-ms) ease-out}.canvas[aria-hidden="true"]{pointer-events:none}.col{flex:1;display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0}.row{display:flex;gap:10px;flex:0 0 54px}.key{min-width:0;flex:1;display:flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid #ffffff38;background:var(--key-face);color:var(--key-ink)!important;box-shadow:0 5px 0 var(--key-edge);font-weight:700!important;font-size:14px!important;touch-action:none;transition:transform 90ms,box-shadow 90ms}.key.accent{background:var(--accent);color:var(--accent-ink)!important;box-shadow:0 5px 0 var(--accent-edge)}.key.action{background:var(--action-face);color:var(--action-ink)!important;box-shadow:0 5px 0 var(--action-edge)}.key.held{transform:translateY(4px);box-shadow:0 1px 0 var(--key-edge)}.pad{position:relative;flex:1;min-height:55px;border:2px solid var(--gesture-rim);border-radius:20px;background:radial-gradient(circle,var(--gesture-rim) .9px,transparent 1px) 0 0/13px 13px,var(--gesture-face);box-shadow:inset 0 3px 7px #00000013;display:grid;place-items:center;color:var(--gesture-ink);font-size:12px;letter-spacing:1.1px;text-align:center;white-space:pre-line;line-height:2;overflow:hidden;touch-action:none}.pad svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0}.pad.touching svg{opacity:1}.slider{flex:0 0 24%;background:var(--slider-face);box-shadow:0 4px 0 var(--slider-edge);border-radius:25px;display:flex;flex-direction:column;align-items:center;justify-content:space-around;color:var(--slider-ink);font-size:27px;touch-action:none}.slider span{font-size:12px;font-weight:700;border-radius:50%;background:var(--panel);padding:12px 7px}.slider.active{filter:brightness(1.05)}.overlay{position:absolute;inset:0;background:#29332938;opacity:0;pointer-events:none;transition:opacity var(--close-ms) ease;z-index:3}.drawer{position:absolute;z-index:4;left:50%;top:8px;max-height:calc(100% - 16px);width:calc(100% - 16px);max-width:404px;transform:translate(-50%,-32px);opacity:0;visibility:hidden;pointer-events:none;border-radius:20px;background:var(--panel);border:1px solid var(--gesture-rim);box-shadow:0 9px 24px #36402e25;transition:transform var(--close-ms) cubic-bezier(.4,0,1,1),opacity var(--close-ms) ease,visibility 0s var(--close-ms);overflow:auto;overscroll-behavior:contain;padding:0 14px 12px}.device.open .overlay{opacity:1;pointer-events:auto;transition-duration:var(--open-ms)}.device.open .drawer{visibility:visible;pointer-events:auto;opacity:1;transform:translate(-50%,0);transition:transform var(--open-ms) cubic-bezier(.2,.75,.25,1),opacity var(--open-ms) ease,visibility 0s}.device.closing .overlay{pointer-events:auto}.drawer-handle{display:grid;place-items:center;width:100%;height:35px;border:0;background:none;touch-action:none}.drawer-handle i{width:44px;height:4px;border-radius:5px;background:var(--muted);opacity:.55}.dock-head{display:flex;justify-content:space-between;align-items:flex-start;gap:5px;margin-bottom:12px}.dock-head small{font-size:9px;letter-spacing:1.6px;color:var(--muted);font-weight:700}.dock-head h2{font-size:19px;margin:3px 0 0}.status{font-size:10px;white-space:nowrap;display:flex;align-items:center;gap:5px;color:var(--text);margin-top:3px}.status i{width:7px;height:7px;background:var(--active);border-radius:50%}.status.disconnected i{background:#aa6b59}.choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}.choice{display:flex;position:relative;align-items:center;text-align:left;min-height:70px;gap:7px;padding:8px;border-radius:11px;border:1px solid var(--gesture-rim);transition:transform 90ms;min-width:0}.choice:active,.action-btn:active{transform:scale(.98)}.choice[data-i="0"]{background:var(--card0);color:var(--ink0)}.choice[data-i="1"]{background:var(--card1);color:var(--ink1)}.choice[data-i="2"]{background:var(--card2);color:var(--ink2)}.choice[data-i="3"]{background:var(--card3);color:var(--ink3)}.choice.current{box-shadow:inset 0 0 0 1.5px var(--active);border-color:var(--active)}.choice b{display:block;font-size:13px;line-height:1.3}.choice small{display:block;font-size:10px;margin-top:5px;line-height:1.2}.mini{width:47px;height:34px;flex:none;background:var(--panel);border-radius:5px}.actions{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;border-top:1px solid var(--gesture-rim);margin-top:13px;padding-top:12px}.action-btn{min-height:52px;border-radius:10px;background:var(--key-face);border:1px solid var(--key-edge);color:var(--key-ink)!important;font-size:10px!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 2px}.action-btn .ico{font-size:18px;line-height:1.2}.dock-foot{font-size:10px;text-align:center;color:var(--muted);margin-top:10px}.subview{display:none;padding:12px 0 8px}.drawer[data-page="sub"] .mainview{display:none}.drawer[data-page="sub"] .subview{display:block}.subview h3{margin:0 0 8px;font-size:17px}.subview p{font-size:12px;color:var(--text)}.subview button{border-radius:9px;border:1px solid var(--key-edge);background:var(--key-face);color:var(--key-ink);min-height:44px;padding:8px 12px;margin-right:7px}.home{position:absolute;inset:48px 16px 16px;display:none;place-items:center;text-align:center}.home button{min-height:48px;border:1px solid var(--key-edge);background:var(--key-face);color:var(--key-ink);border-radius:12px;padding:10px}.device.exited .home{display:grid}.device.exited .canvas,.device.exited .header{display:none}@keyframes enter{from{opacity:.45;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}@media(max-width:760px){.workspace{grid-template-columns:1fr}.tools{max-width:650px;margin:auto;width:100%}}@media(prefers-reduced-motion:reduce){.device{--open-ms:0ms;--close-ms:0ms;--enter-ms:0ms}.device *{transition:none!important;animation:none!important}}
+</style></head>
+<body><main><div class="eyebrow">KEYPAD / SOFT HARDWARE / INTERACTION STUDY</div><h1>纯净画布 · 隐藏式全局控制舱</h1><p>轻触或向下拖动顶部短线，选择布局后自动收起。这里是离线 UI 模拟，不控制真实电脑。</p><div class="workspace"><div class="stage"><div class="device" id="device"><div class="header"><button class="handle" id="handle" aria-label="打开控制舱"><i></i><span class="resident-label" id="residentLabel">视频 · 切换布局 ▾</span></button><button class="corner" id="corner" aria-label="备用入口，长按打开控制舱"><i></i></button></div><div id="canvas" class="canvas" aria-label="控制画布"></div><div class="home" id="home"><div><h3>已退出控制模式</h3><p>蓝牙连接模拟保持；真实退出策略由原项目决定。</p><button id="resume">返回控制器</button></div></div><div class="overlay" id="overlay" aria-hidden="true"></div><section class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="全局控制舱" aria-hidden="true" inert data-page="main"><button class="drawer-handle" id="closeHandle" aria-label="收起控制舱"><i></i></button><div class="mainview"><div class="dock-head"><div><small>CONTROL DOCK</small><h2>我的控制器</h2></div><div class="status" id="status"><i></i><span>模拟已连接</span></div></div><div class="choices" id="choices"></div><div class="actions"><button class="action-btn" id="previous"><span class="ico">↶</span>上一布局</button><button class="action-btn" id="edit"><span class="ico">✎</span>编辑布局</button><button class="action-btn" id="settings"><span class="ico">⚙</span>设置</button><button class="action-btn" id="exit"><span class="ico">⏻</span>退出控制</button></div><div class="dock-foot">选择布局后自动收起</div></div><div class="subview" id="subview"></div></section></div></div><aside class="tools"><h2>原型测试台</h2><label for="theme">主题</label><select id="theme"><option value="reference">参考稿 · 复古混搭</option></select><label for="mode">沉浸模式</label><select id="mode"><option value="micro">微感（默认）</option><option value="full">完全沉浸</option><option value="resident">常驻入口</option></select><label for="orientation">显示方向</label><select id="orientation"><option value="portrait">竖屏</option><option value="landscape">横屏</option></select><label class="check"><input type="checkbox" id="reduce">减少动效</label><label class="check"><input type="checkbox" id="connection" checked>模拟蓝牙连接</label><button id="back">模拟 Android 系统返回</button><p>完全沉浸时，可长按右上角备用区约 600ms，或使用系统返回。顶部预留区域也支持下拉。Escape 对应系统返回。</p><label>模拟事件记录</label><div class="event" id="events" aria-live="polite"></div><p>画布内键帽可按压；触摸区可拖动。仅演示状态清理与菜单行为，非完整 HID/手势实现。编辑和设置仅为流程占位。</p></aside></div></main>
+<script id="themeData" type="application/json">{
+  "version": 1,
+  "defaultTheme": "cream",
+  "themes": {
+    "cream": {
+      "name": "奶油复古",
+      "en": "Cream Retro",
+      "background": "#EAE5D8",
+      "panel": "#F3EDDF",
+      "keyFace": "#F1E6CE",
+      "keyEdge": "#B8AA8E",
+      "keyInk": "#574B37",
+      "gestureFace": "#E8DCC0",
+      "gestureRim": "#BBAD91",
+      "gestureInk": "#685536",
+      "sliderFace": "#C4D2B9",
+      "sliderEdge": "#879E83",
+      "sliderInk": "#40583C",
+      "active": "#718B64",
+      "trace": "#FFF9E9",
+      "accent": "#E99A64",
+      "accentEdge": "#B96939",
+      "accentInk": "#673D28",
+      "actionFace": "#A5B3CC",
+      "actionEdge": "#747F91",
+      "actionInk": "#3C4C68",
+      "text": "#384239",
+      "muted": "#646F62"
+    },
+    "candy": {
+      "name": "糖果积木",
+      "en": "Candy Blocks",
+      "background": "#F4E4DF",
+      "panel": "#FAEEE9",
+      "keyFace": "#EFA584",
+      "keyEdge": "#C17757",
+      "keyInk": "#663A27",
+      "gestureFace": "#F0B7AB",
+      "gestureRim": "#CA9188",
+      "gestureInk": "#793F38",
+      "sliderFace": "#CFBFE6",
+      "sliderEdge": "#A193BA",
+      "sliderInk": "#503E70",
+      "active": "#B26660",
+      "trace": "#FFF3E9",
+      "accent": "#E9CB83",
+      "accentEdge": "#B59A5E",
+      "accentInk": "#655026",
+      "actionFace": "#B8CBE0",
+      "actionEdge": "#8097B5",
+      "actionInk": "#344E6B",
+      "text": "#384239",
+      "muted": "#646F62"
+    },
+    "forest": {
+      "name": "森林",
+      "en": "Forest",
+      "background": "#E2E6DA",
+      "panel": "#EEF0E7",
+      "keyFace": "#B5C8A4",
+      "keyEdge": "#829871",
+      "keyInk": "#3D5135",
+      "gestureFace": "#C8D6BB",
+      "gestureRim": "#A1B295",
+      "gestureInk": "#4E6746",
+      "sliderFace": "#BDD0A9",
+      "sliderEdge": "#839C74",
+      "sliderInk": "#3B5635",
+      "active": "#6C895D",
+      "trace": "#F2F7EB",
+      "accent": "#D6AD79",
+      "accentEdge": "#A68556",
+      "accentInk": "#664A27",
+      "actionFace": "#E0E8D4",
+      "actionEdge": "#A2B393",
+      "actionInk": "#41573B",
+      "text": "#384239",
+      "muted": "#646F62"
+    },
+    "ocean": {
+      "name": "深海",
+      "en": "Deep Sea",
+      "background": "#DCE3E9",
+      "panel": "#EBF0F3",
+      "keyFace": "#617E9C",
+      "keyEdge": "#3A526A",
+      "keyInk": "#F5F8FA",
+      "gestureFace": "#7E9BB6",
+      "gestureRim": "#536F8A",
+      "gestureInk": "#203D57",
+      "sliderFace": "#A3BED0",
+      "sliderEdge": "#66859F",
+      "sliderInk": "#29485F",
+      "active": "#395D7C",
+      "trace": "#F0F6FC",
+      "accent": "#E0B587",
+      "accentEdge": "#AA855F",
+      "accentInk": "#5F4328",
+      "actionFace": "#9BB5CC",
+      "actionEdge": "#68859F",
+      "actionInk": "#293F57",
+      "text": "#384239",
+      "muted": "#646F62"
+    },
+    "lavender": {
+      "name": "薰衣草",
+      "en": "Lavender",
+      "background": "#EAE5F0",
+      "panel": "#F4EFF7",
+      "keyFace": "#C9C0DF",
+      "keyEdge": "#9386B2",
+      "keyInk": "#504367",
+      "gestureFace": "#CEC4E1",
+      "gestureRim": "#A79ABB",
+      "gestureInk": "#5C4B77",
+      "sliderFace": "#DCCFE7",
+      "sliderEdge": "#A99AB9",
+      "sliderInk": "#59456F",
+      "active": "#8573A6",
+      "trace": "#FCF6FF",
+      "accent": "#E3AEAE",
+      "accentEdge": "#B47D7D",
+      "accentInk": "#683E42",
+      "actionFace": "#E0D6ED",
+      "actionEdge": "#AFA0C1",
+      "actionInk": "#51436C",
+      "text": "#384239",
+      "muted": "#646F62"
+    },
+    "graphite": {
+      "name": "石墨",
+      "en": "Graphite",
+      "background": "#393C3C",
+      "panel": "#414545",
+      "keyFace": "#494B4C",
+      "keyEdge": "#262829",
+      "keyInk": "#F1F0EA",
+      "gestureFace": "#505655",
+      "gestureRim": "#252A2A",
+      "gestureInk": "#D7E0DA",
+      "sliderFace": "#636B68",
+      "sliderEdge": "#363C3A",
+      "sliderInk": "#F0F4EE",
+      "active": "#859E7E",
+      "trace": "#ECF5E9",
+      "accent": "#BD9274",
+      "accentEdge": "#785B49",
+      "accentInk": "#30251F",
+      "actionFace": "#626867",
+      "actionEdge": "#343A39",
+      "actionInk": "#EEF0EA",
+      "text": "#EFF0EA",
+      "muted": "#C7CEC8"
+    }
+  }
+}
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), d=$('device'), canvas=$('canvas'), drawer=$('drawer'), choices=$('choices'), events=$('events');
+const themeData=JSON.parse($('themeData').textContent).themes;
+const reference={background:'#EAE6DA',panel:'#F2EEE3',keyFace:'#F6EFDE',keyEdge:'#BBAE91',keyInk:'#66583E',gestureFace:'#CBD7BF',gestureRim:'#A6B49D',gestureInk:'#52694A',sliderFace:'#BDCADD',sliderEdge:'#8A9BB7',sliderInk:'#465F7D',accent:'#E8A47B',accentEdge:'#B87953',accentInk:'#805036',actionFace:'#B7C5DD',actionEdge:'#8A9BB7',actionInk:'#405875',text:'#495443',muted:'#676E60',active:'#6B855E',trace:'#F2F7EB'};
+const names=['视频','触控板','游戏','阅读'], layouts=['media','touchpad','game','reading'];
+let current=0,previous=null,phase='closed',session=1,connected=true,closingTimer=null,exited=false,held=new Map(),logs=[];
+function log(s){logs.unshift(s);events.textContent=logs.slice(0,6).join('\n')}
+function allowed(){return phase==='closed'&&!exited&&connected}
+function release(reason){held.clear();canvas.querySelectorAll('.held,.touching,.active').forEach(x=>x.classList.remove('held','touching','active'));session++;log('释放模拟输入 · '+reason+' · session '+session)}
+function setTheme(id){const t=id==='reference'?reference:themeData[id];for(const [k,v] of Object.entries(t)){if(/^#[0-9A-Fa-f]{6}$/.test(v))d.style.setProperty('--'+k.replace(/[A-Z]/g,m=>'-'+m.toLowerCase()),v)}const cs=id==='reference'?['#C9D5BD','#D5C8DF','#E5C19F','#BDCADF']:[t.gestureFace,t.actionFace,t.accent,t.keyFace],ins=id==='reference'?['#46583E','#57486D','#694A2F','#425975']:[t.gestureInk,t.actionInk,t.accentInk,t.keyInk];cs.forEach((v,i)=>{d.style.setProperty('--card'+i,v);d.style.setProperty('--ink'+i,ins[i])})}
+for(const [id,t] of Object.entries(themeData))$('theme').add(new Option(t.name,id));
+const key=(s,c='')=>`<button class="key ${c}" data-input="${s}">${s}</button>`;
+const pad=s=>`<div class="pad" data-input="触摸区">${s}<svg><path fill="none" stroke="var(--trace)" stroke-width="5" stroke-linecap="round"/><circle r="12" fill="var(--trace)" opacity=".35"/><circle r="4" fill="var(--trace)"/></svg></div>`;
+const slider=s=>`<div class="slider" data-input="相对滑动">+<span>${s}</span>−</div>`;
+function renderCanvas(animate=false){const v=[`<div class="col"><div class="row">${key('全屏','accent')}${key('ESC')}</div>${pad('←　 SEEK　 →')}<div class="row">${key('播放 / 暂停','action')}</div></div>${slider('VOL')}`,`<div class="col">${pad('TOUCH & MOVE')}<div class="row">${key('L')}${key('R','action')}</div></div>`,`<div class="col">${pad('↑\n←　 ·　 →\n↓')}<div class="row">${key('SPACE')}</div></div><div class="col" style="flex:.4">${key('J','accent')}${key('K','action')}</div>`,`<div class="col">${key('PAGE UP')}${key('PAGE DOWN','action')}<div class="row">${key('HOME','accent')}${key('END')}</div></div>${slider('SCROLL')}`];canvas.innerHTML=v[current];$('residentLabel').textContent=names[current]+' · 切换布局 ▾';canvas.classList.remove('enter');if(animate){void canvas.offsetWidth;canvas.classList.add('enter')}bindInputs()}
+function mini(i){const a=['<rect x="4" y="4" width="18" height="7" rx="2" fill="var(--accent)"/><rect x="24" y="4" width="13" height="7" rx="2" fill="var(--keyFace, var(--key-face))"/><rect x="4" y="14" width="33" height="12" rx="3" fill="var(--gesture-rim)"/><rect x="4" y="29" width="33" height="5" rx="2" fill="var(--action-face)"/><rect x="40" y="4" width="10" height="30" rx="3" fill="var(--slider-face)"/>','<rect x="4" y="4" width="46" height="23" rx="4" fill="var(--gesture-rim)"/><rect x="4" y="30" width="21" height="5" rx="2" fill="var(--key-face)"/><rect x="29" y="30" width="21" height="5" rx="2" fill="var(--action-face)"/>','<g fill="var(--gesture-rim)"><rect x="14" y="4" width="8" height="8" rx="2"/><rect x="4" y="14" width="8" height="8" rx="2"/><rect x="14" y="14" width="8" height="8" rx="2"/><rect x="24" y="14" width="8" height="8" rx="2"/></g><rect x="38" y="4" width="12" height="9" rx="2" fill="var(--accent)"/><rect x="38" y="16" width="12" height="9" rx="2" fill="var(--action-face)"/><rect x="4" y="30" width="46" height="5" rx="2" fill="var(--key-face)"/>','<rect x="4" y="4" width="33" height="11" rx="3" fill="var(--key-face)"/><rect x="4" y="18" width="33" height="10" rx="3" fill="var(--action-face)"/><rect x="4" y="30" width="16" height="5" rx="2" fill="var(--accent)"/><rect x="23" y="30" width="14" height="5" rx="2" fill="var(--key-face)"/><rect x="40" y="4" width="10" height="31" rx="3" fill="var(--slider-face)"/>'];return `<svg class="mini" viewBox="0 0 54 38" aria-hidden="true">${a[i]}</svg>`}
+function renderChoices(){choices.innerHTML=names.map((n,i)=>`<button class="choice ${i===current?'current':''}" data-i="${i}" aria-current="${i===current?'true':'false'}">${mini(i)}<span><b>${n}</b><small>${i===current?'✓ 当前布局':'点击切换'}</small></span></button>`).join('');$('previous').disabled=previous===null}
+function open(){if(phase!=='closed'||exited)return;phase='open';release('唤起控制舱');canvas.inert=true;canvas.setAttribute('aria-hidden','true');renderChoices();drawer.dataset.page='main';drawer.inert=false;drawer.setAttribute('aria-hidden','false');d.classList.add('open');$('closeHandle').focus({preventScroll:true});log('控制舱展开 · 模拟输入暂停')}
+function finishClose(){if(phase!=='closing')return;phase='closed';d.classList.remove('closing');canvas.inert=exited;canvas.setAttribute('aria-hidden',String(exited));if(!exited)$('handle').focus({preventScroll:true});log('控制舱收起 · '+(connected?'新触点可输入':'未连接，输入禁用'))}
+function close(){if(phase!=='open')return;phase='closing';release('关闭控制舱');drawer.inert=true;drawer.setAttribute('aria-hidden','true');d.classList.remove('open');d.classList.add('closing');clearTimeout(closingTimer);closingTimer=setTimeout(finishClose,$('reduce').checked||matchMedia('(prefers-reduced-motion: reduce)').matches?0:180)}
+function change(i){if(phase!=='open'||!Number.isInteger(i)||i<0||i>=names.length)return;if(i!==current){previous=current;current=i;release('切换布局');renderCanvas(true);log('布局 → '+names[i])}close()}
+function systemBack(){if(exited){resume();return}if(phase==='open'){if(drawer.dataset.page==='sub'){drawer.dataset.page='main';return}close()}else if(phase==='closed')open()}
+function resume(){exited=false;d.classList.remove('exited');renderCanvas(true);if(phase==='closed'){canvas.inert=false;canvas.setAttribute('aria-hidden','false')}log('重新进入控制模式')}
+function sub(title,content,buttons){drawer.dataset.page='sub';$('subview').innerHTML=`<h3>${title}</h3><p>${content}</p><button id="subback">返回控制舱</button>${buttons||''}`;$('subback').onclick=()=>drawer.dataset.page='main';$('subback').focus()}
+function bindInputs(){canvas.querySelectorAll('[data-input]').forEach(el=>{el.addEventListener('pointerdown',e=>{if(!allowed())return;e.preventDefault();if(el.classList.contains('pad')&&[...held.values()].some(v=>v.el===el))return;el.setPointerCapture(e.pointerId);const r=el.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;held.set(e.pointerId,{el,session,x,y});el.classList.add(el.classList.contains('key')?'held':el.classList.contains('pad')?'touching':'active');log('模拟按下 · '+el.dataset.input);draw(el,x,y,x,y)});el.addEventListener('pointermove',e=>{const v=held.get(e.pointerId);if(!v||v.session!==session||!allowed())return;const r=el.getBoundingClientRect();draw(el,v.x,v.y,e.clientX-r.left,e.clientY-r.top)});for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,e=>{const v=held.get(e.pointerId);if(!v||v.session!==session)return;held.delete(e.pointerId);if(![...held.values()].some(a=>a.el===el))el.classList.remove('held','touching','active');log('模拟释放 · '+el.dataset.input)})})}
+function draw(el,x,y,xx,yy){const svg=el.querySelector('svg');if(!svg)return;svg.querySelector('path').setAttribute('d',`M${x} ${y} L${xx} ${yy}`);svg.querySelectorAll('circle').forEach(c=>{c.setAttribute('cx',xx);c.setAttribute('cy',yy)})}
+function dragHandle(el,dir,fn){let touch=null,ignoreClick=false;el.addEventListener('pointerdown',e=>{if(touch)return;touch={id:e.pointerId,x:e.clientX,y:e.clientY};ignoreClick=false;el.setPointerCapture(e.pointerId)});el.addEventListener('pointerup',e=>{if(!touch||touch.id!==e.pointerId)return;const dx=e.clientX-touch.x,dy=e.clientY-touch.y;touch=null;if(dir*dy>=28&&Math.abs(dy)>Math.abs(dx)){ignoreClick=true;fn()}else if(Math.hypot(dx,dy)>10)ignoreClick=true});el.addEventListener('pointercancel',()=>{touch=null;ignoreClick=true});el.addEventListener('lostpointercapture',()=>{touch=null});el.addEventListener('click',()=>{if(!ignoreClick)fn();ignoreClick=false})}
+dragHandle($('handle'),1,open);dragHandle($('closeHandle'),-1,close);
+let cornerTimer=null,cornerStart=null;function cancelCorner(){clearTimeout(cornerTimer);cornerTimer=null;cornerStart=null}$('corner').addEventListener('pointerdown',e=>{cancelCorner();cornerStart={x:e.clientX,y:e.clientY};$('corner').setPointerCapture(e.pointerId);cornerTimer=setTimeout(()=>{cancelCorner();open()},600)});$('corner').addEventListener('pointermove',e=>{if(cornerStart&&Math.hypot(e.clientX-cornerStart.x,e.clientY-cornerStart.y)>8)cancelCorner()});for(const t of ['pointerup','pointercancel','lostpointercapture'])$('corner').addEventListener(t,cancelCorner);$('corner').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}});
+$('overlay').onclick=close;choices.onclick=e=>{const b=e.target.closest('[data-i]');if(b)change(Number(b.dataset.i))};$('previous').onclick=()=>{if(previous!==null)change(previous)};$('back').onclick=systemBack;document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();systemBack()}if(e.key==='Tab'&&phase==='open'){const a=[...drawer.querySelectorAll('button:not(:disabled),select')].filter(el=>el.offsetWidth>0);if(a.length&&e.shiftKey&&document.activeElement===a[0]){e.preventDefault();a.at(-1).focus()}else if(a.length&&!e.shiftKey&&document.activeElement===a.at(-1)){e.preventDefault();a[0].focus()}}});
+$('edit').onclick=()=>sub('编辑 '+names[current]+' 布局','原型入口：真实 App 进入现有布局编辑器，控制输入继续暂停。');$('settings').onclick=()=>sub('全局设置','原型入口：真实 App 复用已有设置页。可用右侧测试台切换主题、沉浸模式和方向。');$('exit').onclick=()=>sub('退出控制？','返回布局主页，释放所有输入。不隐式执行断开蓝牙操作。','<button id="confirmExit">确认退出</button>');$('subview').onclick=e=>{if(e.target.id==='confirmExit'){exited=true;d.classList.add('exited');close();log('退出控制模式')}};$('resume').onclick=resume;
+$('theme').onchange=e=>setTheme(e.target.value);$('mode').onchange=e=>{d.classList.toggle('full',e.target.value==='full');d.classList.toggle('resident',e.target.value==='resident');log('沉浸模式 · '+e.target.value)};$('orientation').onchange=e=>{release('方向变化');d.classList.toggle('landscape',e.target.value==='landscape')};$('reduce').onchange=e=>d.classList.toggle('reduced',e.target.checked);$('connection').onchange=e=>{connected=e.target.checked;release(connected?'模拟重连 / 空状态':'模拟断线');$('status').classList.toggle('disconnected',!connected);$('status').querySelector('span').textContent=connected?'模拟已连接':'模拟未连接'};window.addEventListener('blur',()=>release('窗口失焦'));document.addEventListener('visibilitychange',()=>{if(document.hidden)release('页面隐藏')});
+setTheme('reference');renderCanvas();renderChoices();log('视频布局 · 模拟已连接');
+</script></body></html>

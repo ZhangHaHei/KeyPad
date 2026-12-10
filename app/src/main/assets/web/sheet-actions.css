@@ -1,0 +1,48 @@
+/* Compact, consistently spaced action groups using the existing Soft Hardware palette. */
+.sheet-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.sheet-actions-three { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.layout-action-groups { display: grid; gap: 15px; padding-top: 5px; }
+.sheet-action-group { border-top: 1px solid color-mix(in srgb,var(--line) 55%,transparent); padding-top: 11px; }
+.sheet-action-group h4, .modal-box > h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--muted); }
+.modal-box > h4 { margin-top: 10px; margin-bottom: 0; }
+.modal-box > h4:first-of-type { margin-top: 0; }
+.sheet-actions button, .modal-box > button:not(.info-button) {
+  min-width: 0; min-height: 48px; border-radius: 13px; padding: 11px 12px;
+  line-height: 1.35; font-size: 14px; overflow-wrap: anywhere;
+  box-shadow: inset 0 1px 0 #ffffff55,0 2px 0 color-mix(in srgb,var(--line) 60%,transparent);
+}
+.sheet-actions button:active:not(:disabled), .modal-box > button:not(.info-button):active:not(:disabled) {
+  transform: translateY(1px); box-shadow: inset 0 1px 3px #0002;
+}
+.sheet-action { display: flex; align-items: center; gap: 10px; text-align: left; }
+.sheet-action svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.sheet-action span { min-width: 0; }
+.sheet-actions .sheet-danger {
+  border-color: color-mix(in srgb,var(--sh-accent-edge,var(--clay)) 60%,var(--line));
+  background: color-mix(in srgb,var(--sh-accent,var(--soft)) 16%,var(--card));
+}
+#layout-manager .modal-box { width: min(100%,440px); }
+#layout-list { padding-bottom: 3px; }
+#layout-list button { min-height: 48px; border-radius: 13px; }
+.template-item { padding: 13px; }
+.template-item strong { font-size: 15px; line-height: 1.5; margin-bottom: 12px; }
+.template-item .sheet-actions button, .action-step .sheet-actions button { padding-inline: 6px; }
+:is(#shape-buttons,#opacity-buttons) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+:is(#shape-buttons,#opacity-buttons) button { min-width: 0; min-height: 48px; padding-inline: 6px; }
+#keyboard-action-modifiers, #touchpad-action-modifiers { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+:is(#keyboard-action-modifiers,#touchpad-action-modifiers) button { min-width: 0; min-height: 48px; padding-inline: 4px; }
+:is(#slider-settings,#touchpad-settings) .setting-row > input[type=number] { flex: 0 0 104px; width: 104px; min-height: 44px; padding: 8px; text-align: center; }
+.setting-row > span { min-width: 0; line-height: 1.4; }
+#slider-bindings .gesture-binding { grid-template-columns: 4em minmax(0,1fr) 60px; }
+#slider-bindings button { min-height: 48px; padding: 10px 6px; }
+#slider-bindings [data-slider-action] { font-variant-numeric: tabular-nums; }
+#key-picker-list { display: block; }
+.key-picker-group + .key-picker-group { margin-top: 16px; }
+.key-picker-group h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.key-picker-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.key-picker-grid button { min-width: 0; min-height: 48px; font-size: 14px; }
+@media (max-width: 350px) {
+  .sheet-action { gap: 7px; }
+  .sheet-actions button { padding-inline: 9px; }
+  :is(#slider-settings,#touchpad-settings) .setting-row > input[type=number] { flex-basis: 88px; width: 88px; }
+}

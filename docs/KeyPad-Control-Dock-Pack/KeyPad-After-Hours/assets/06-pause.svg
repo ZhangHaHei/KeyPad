@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 177" width="340" height="177">
+<rect width="340" height="177" rx="16" fill="#343f4c"/>
+<path d="M30 23 h4 M32 21 v4" stroke="#d5ceb0" stroke-width="1.1" stroke-linecap="round" opacity=".65"/>
+<path d="M89 42 h4 M91 40 v4" stroke="#d5ceb0" stroke-width="1.1" stroke-linecap="round" opacity=".65"/>
+<path d="M265 19 h4 M267 17 v4" stroke="#d5ceb0" stroke-width="1.1" stroke-linecap="round" opacity=".65"/>
+<path d="M306 62 h4 M308 60 v4" stroke="#d5ceb0" stroke-width="1.1" stroke-linecap="round" opacity=".65"/>
+<path d="M51 121 h4 M53 119 v4" stroke="#d5ceb0" stroke-width="1.1" stroke-linecap="round" opacity=".65"/>
+<path d="M283 137 h4 M285 135 v4" stroke="#d5ceb0" stroke-width="1.1" stroke-linecap="round" opacity=".65"/>
+<path d="M121 22 h4 M123 20 v4" stroke="#d5ceb0" stroke-width="1.1" stroke-linecap="round" opacity=".65"/>
+<ellipse cx="170" cy="143" rx="82" ry="12" fill="#202b36" opacity=".5"/>
+<rect x="99" y="58" width="142" height="81" rx="19" fill="#586879"/>
+<rect x="99" y="49" width="142" height="81" rx="19" fill="#a3b1c1" stroke="#bac7d4"/>
+<text x="170" y="67" text-anchor="middle" font-size="10" letter-spacing="3" fill="#536779">PAUSE</text>
+<path d="M145 90 Q152 97 159 90 M181 90 Q188 97 195 90 M164 103 Q170 107 176 103" stroke="#5a6e80" stroke-width="1.7" stroke-linecap="round" fill="none"/>
+<path d="M241 30 A17 17 0 1 0 258 52 A17 17 0 0 1 241 30" fill="#e9dfbf"/>
+<text x="170" y="161" font-size="10" fill="#aebbc8" text-anchor="middle" letter-spacing="2">TAKE YOUR TIME</text>
+</svg>

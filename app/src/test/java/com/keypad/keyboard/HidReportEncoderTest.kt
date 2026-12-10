@@ -23,7 +23,8 @@ class HidReportEncoderTest {
     }
     @Test fun catalogFitsDescriptorRange() {
         KeyCatalog.usages.values.forEach {
-            if (KeyCatalog.isWheel(it)) HidReportEncoder.encodeWheel(if (it == KeyCatalog.WHEEL_UP) 1 else -1)
+            if (KeyCatalog.isMouse(it)) HidReportEncoder.encodeMouse(KeyCatalog.mouseBit(it))
+            else if (KeyCatalog.isWheel(it)) HidReportEncoder.encodeWheel(if (it == KeyCatalog.WHEEL_UP) 1 else -1)
             else if (KeyCatalog.isConsumer(it)) HidReportEncoder.encodeConsumer(listOf(it))
             else HidReportEncoder.encode(listOf(it))
         }
@@ -40,9 +41,9 @@ class HidReportEncoderTest {
     }
     @Test fun wheelDeltaDoesNotMoveOrClickMouse() {
         assertEquals(3, HidReportEncoder.MOUSE_REPORT_ID)
-        assertArrayEquals(byteArrayOf(0,0,0,1), HidReportEncoder.encodeWheel(1))
-        assertArrayEquals(byteArrayOf(0,0,0,-1), HidReportEncoder.encodeWheel(-1))
-        assertArrayEquals(ByteArray(4), HidReportEncoder.encodeWheel(0))
+        assertArrayEquals(byteArrayOf(0,0,0,1,0), HidReportEncoder.encodeWheel(1))
+        assertArrayEquals(byteArrayOf(0,0,0,-1,0), HidReportEncoder.encodeWheel(-1))
+        assertArrayEquals(ByteArray(5), HidReportEncoder.encodeWheel(0))
     }
     @Test(expected = IllegalArgumentException::class) fun rejectsWheelOverflow() { HidReportEncoder.encodeWheel(128) }
 }

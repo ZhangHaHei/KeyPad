@@ -202,18 +202,18 @@ class KeyboardEngineTest {
         val count = fake.mouseReports.size
         val first = engine.beginPulse(s, "WHEEL_UP")
         assertEquals(KeyboardEngine.Result.ACCEPTED, first.result)
-        assertArrayEquals(byteArrayOf(0,0,0,1), fake.mouseReports.last())
+        assertArrayEquals(byteArrayOf(0,0,0,1,0), fake.mouseReports.last())
         engine.up(s, first.pointer!!)
         assertEquals(count + 1, fake.mouseReports.size)
         val second = engine.beginPulse(s, "WHEEL_UP")
         assertEquals(count + 2, fake.mouseReports.size)
         engine.up(s, second.pointer!!)
         engine.beginPulse(s, "WHEEL_DOWN")
-        assertArrayEquals(byteArrayOf(0,0,0,-1), fake.mouseReports.last())
+        assertArrayEquals(byteArrayOf(0,0,0,-1,0), fake.mouseReports.last())
         engine.synchronize()
         engine.releaseAll()
         engine.disconnected(); engine.connected()
-        assertTrue(fake.mouseReports.drop(count + 3).all { it.contentEquals(ByteArray(4)) })
+        assertTrue(fake.mouseReports.drop(count + 3).all { it.contentEquals(ByteArray(5)) })
         assertEquals(KeyboardEngine.Result.IGNORED, engine.beginPulse(s, "WHEEL_DOWN").result)
     }
 

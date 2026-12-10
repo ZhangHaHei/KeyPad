@@ -13,19 +13,19 @@
 .soft-hardware .brand-key { background: var(--sh-accent); color: var(--sh-accent-ink); box-shadow: 0 3px 0 var(--sh-accent-edge); }
 .soft-hardware .desk-card { border-color: var(--sh-key-edge); box-shadow: 0 4px 0 var(--sh-key-edge), 0 9px 24px #0000000c; }
 .soft-hardware .modal-box input, .soft-hardware #editor-fine select { background: var(--sh-panel); }
-.soft-hardware #connection-chip { background: var(--sh-panel); color: var(--sh-text); }
-.soft-hardware :is(.key,.edit-key):not(.gesture-zone):not(.relative-slider) {
+.soft-hardware :is(#connection-chip,#open-settings) { background: var(--sh-panel); color: var(--sh-text); }
+.soft-hardware :is(.key,.edit-key):not(.gesture-zone):not(.relative-slider):not(.touchpad) {
   background: var(--control-edge, var(--sh-key-edge)) !important; color: var(--control-ink, var(--sh-key-ink)) !important;
   box-shadow: 0 2px 3px #0002; transform: none; filter: none;
 }
-.soft-hardware :where(.key-surface,.edit-key:not(.gesture-zone):not(.relative-slider) > .edit-key-label) {
+.soft-hardware :where(.key-surface,.edit-key:not(.gesture-zone):not(.relative-slider):not(.touchpad) > .edit-key-label) {
   position: absolute; inset: 0 0 5px; width: auto; height: auto; display: grid; place-items: center;
   border-radius: inherit; padding: 5px; background: color-mix(in srgb, var(--control-face, var(--sh-key-face)) calc(var(--control-opacity,1) * 100%), var(--paper)); color: var(--control-ink, var(--sh-key-ink));
   border: 1px solid #ffffff99;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control-edge, var(--sh-key-edge)) 42%, transparent), inset 0 1px 2px #ffffff55;
   transition: transform 130ms ease-out, box-shadow 100ms; pointer-events: none;
 }
-.soft-hardware .key:not(.gesture-zone):not(.relative-slider) {
+.soft-hardware .key:not(.gesture-zone):not(.relative-slider):not(.touchpad) {
   background: transparent !important; box-shadow: none;
 }
 .soft-hardware .key .key-surface {

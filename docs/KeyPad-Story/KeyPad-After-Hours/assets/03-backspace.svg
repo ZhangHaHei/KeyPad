@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 192" width="340" height="192">
+<rect width="340" height="192" rx="16" fill="#eae6da"/>
+<rect x="44" y="25" width="252" height="150" rx="12" fill="#b5a587"/>
+<rect x="51" y="32" width="238" height="135" rx="8" fill="#ddd0b1"/>
+<rect x="51" y="16" width="238" height="28" rx="7" fill="#e9ddbf" stroke="#f6ebd3"/>
+<text x="170" y="34" font-size="11" font-weight="600" letter-spacing="2" text-anchor="middle" fill="#8f7854">LOST &amp; FOUND</text><rect x="57" y="79" width="226" height="4" rx="2" fill="#ad9674"/>
+<rect x="57" y="123" width="226" height="4" rx="2" fill="#ad9674"/>
+<rect x="57" y="163" width="226" height="4" rx="2" fill="#ad9674"/>
+<g transform="rotate(-7 80 62)"><rect x="68" y="53" width="25" height="24" rx="5" fill="#a89679"/><rect x="68" y="50" width="25" height="24" rx="5" fill="#e9b28f" stroke="#fff" stroke-opacity=".4"/><text x="80.5" y="66" text-anchor="middle" font-size="13" fill="#776b58">A</text></g>
+<g transform="rotate(6 121 65)"><rect x="109" y="56" width="25" height="24" rx="5" fill="#a89679"/><rect x="109" y="53" width="25" height="24" rx="5" fill="#c3ceb1" stroke="#fff" stroke-opacity=".4"/><text x="121.5" y="69" text-anchor="middle" font-size="13" fill="#776b58">?</text></g>
+<g transform="rotate(-7 165 60)"><rect x="153" y="51" width="25" height="24" rx="5" fill="#a89679"/><rect x="153" y="48" width="25" height="24" rx="5" fill="#e8b6ad" stroke="#fff" stroke-opacity=".4"/><text x="165.5" y="64" text-anchor="middle" font-size="13" fill="#776b58">♥</text></g>
+<g transform="rotate(6 215 63)"><rect x="203" y="54" width="25" height="24" rx="5" fill="#a89679"/><rect x="203" y="51" width="25" height="24" rx="5" fill="#c7c3dd" stroke="#fff" stroke-opacity=".4"/><text x="215.5" y="67" text-anchor="middle" font-size="13" fill="#776b58">…</text></g>
+<g transform="rotate(-7 257 66)"><rect x="245" y="57" width="25" height="24" rx="5" fill="#a89679"/><rect x="245" y="54" width="25" height="24" rx="5" fill="#b5c9db" stroke="#fff" stroke-opacity=".4"/><text x="257.5" y="70" text-anchor="middle" font-size="13" fill="#776b58">Z</text></g>
+<g transform="rotate(6 88 103)"><rect x="76" y="94" width="25" height="24" rx="5" fill="#a89679"/><rect x="76" y="91" width="25" height="24" rx="5" fill="#d4c795" stroke="#fff" stroke-opacity=".4"/><text x="88.5" y="107" text-anchor="middle" font-size="13" fill="#776b58">!</text></g>
+<g transform="rotate(-7 138 106)"><rect x="126" y="97" width="25" height="24" rx="5" fill="#a89679"/><rect x="126" y="94" width="25" height="24" rx="5" fill="#b9cba7" stroke="#fff" stroke-opacity=".4"/><text x="138.5" y="110" text-anchor="middle" font-size="13" fill="#776b58">B</text></g>
+<g transform="rotate(6 182 105)"><rect x="170" y="96" width="25" height="24" rx="5" fill="#a89679"/><rect x="170" y="93" width="25" height="24" rx="5" fill="#ede4cd" stroke="#fff" stroke-opacity=".4"/><text x="182.5" y="109" text-anchor="middle" font-size="13" fill="#776b58">.</text></g>
+<g transform="rotate(-7 232 102)"><rect x="220" y="93" width="25" height="24" rx="5" fill="#a89679"/><rect x="220" y="90" width="25" height="24" rx="5" fill="#dcc6df" stroke="#fff" stroke-opacity=".4"/><text x="232.5" y="106" text-anchor="middle" font-size="13" fill="#776b58">☺</text></g>
+<g transform="rotate(6 107 147)"><rect x="95" y="138" width="25" height="24" rx="5" fill="#a89679"/><rect x="95" y="135" width="25" height="24" rx="5" fill="#b8c7dc" stroke="#fff" stroke-opacity=".4"/><text x="107.5" y="151" text-anchor="middle" font-size="13" fill="#776b58">Y</text></g>
+<g transform="rotate(-7 154 147)"><rect x="142" y="138" width="25" height="24" rx="5" fill="#a89679"/><rect x="142" y="135" width="25" height="24" rx="5" fill="#e8b6a2" stroke="#fff" stroke-opacity=".4"/><text x="154.5" y="151" text-anchor="middle" font-size="13" fill="#776b58">♡</text></g>
+<g transform="rotate(6 217 147)"><rect x="205" y="138" width="25" height="24" rx="5" fill="#a89679"/><rect x="205" y="135" width="25" height="24" rx="5" fill="#c3cfae" stroke="#fff" stroke-opacity=".4"/><text x="217.5" y="151" text-anchor="middle" font-size="13" fill="#776b58">♪</text></g>
+
+</svg>
