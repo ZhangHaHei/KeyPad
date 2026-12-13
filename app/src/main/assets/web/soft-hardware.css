@@ -1,18 +1,33 @@
 /* Visual-only surfaces; absolute layout boxes and pointer capture remain untouched. */
 .key-surface { display: grid; place-items: center; width: 100%; height: 100%; pointer-events: none; border-radius: inherit; }
 .soft-hardware { --paper: var(--sh-background); --card: var(--sh-panel); --ink: var(--sh-text); --muted: var(--sh-muted); --line: var(--sh-key-edge); --soft: var(--sh-background); --clay: var(--sh-active); }
-.soft-hardware .layout-msg, .soft-hardware #editor-msg { color: var(--sh-text); }
+.soft-hardware {
+  --paper-muted: var(--ink);
+  --paper-muted: color-mix(in srgb, var(--muted) 76%, var(--ink));
+}
+.soft-hardware[data-theme="graphite"] {
+  color-scheme: dark;
+  --critical: #ffb9a7;
+  --critical-surface: #503931;
+}
 .soft-hardware #controller, .soft-hardware #pad, .soft-hardware #editor-canvas { background-color: var(--sh-background); }
 .soft-hardware button.primary { background: var(--sh-action-face); color: var(--sh-action-ink); border-color: var(--sh-action-edge); box-shadow: 0 3px 0 var(--sh-action-edge), inset 0 1px 0 #ffffff60; }
 .soft-hardware button.primary:active { box-shadow: inset 0 2px 3px #0002; }
 .soft-hardware button:active:not(:disabled) { background-color: var(--sh-action-face); }
+.soft-hardware button.danger:active:not(:disabled) { background: var(--critical-surface); }
 .soft-hardware .info-button:active:not(:disabled) { background: transparent; }
+/* Keep small secondary labels on their own surface while the row is pressed. */
+.soft-hardware :is(.tool-link,.touchpad-binding):active:not(:disabled) {
+  background: var(--card); box-shadow: inset 0 2px 4px #0002; transform: translateY(1px);
+}
 .soft-hardware :is(#editor-grid[aria-pressed="true"],button.active,#layout-list button[aria-current="true"]) {
   background: var(--sh-action-face); color: var(--sh-action-ink); border-color: var(--sh-action-edge);
 }
 .soft-hardware .brand-key { background: var(--sh-accent); color: var(--sh-accent-ink); box-shadow: 0 3px 0 var(--sh-accent-edge); }
+.soft-hardware .pencil { background: var(--sh-accent); color: var(--sh-accent-ink); }
+.soft-hardware .stack { background: var(--sh-gesture-face); color: var(--sh-gesture-ink); }
 .soft-hardware .desk-card { border-color: var(--sh-key-edge); box-shadow: 0 4px 0 var(--sh-key-edge), 0 9px 24px #0000000c; }
-.soft-hardware .modal-box input, .soft-hardware #editor-fine select { background: var(--sh-panel); }
+.soft-hardware .modal-box input:not([role="switch"]), .soft-hardware #editor-fine select { background: var(--sh-panel); }
 .soft-hardware :is(#connection-chip,#open-settings) { background: var(--sh-panel); color: var(--sh-text); }
 .soft-hardware :is(.key,.edit-key):not(.gesture-zone):not(.relative-slider):not(.touchpad) {
   background: var(--control-edge, var(--sh-key-edge)) !important; color: var(--control-ink, var(--sh-key-ink)) !important;
@@ -46,7 +61,7 @@
 .gesture-trace { display: none; }
 .soft-hardware .gesture-trace {
   display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
-  fill: var(--sh-trace); stroke: var(--sh-trace);
+  fill: currentColor; stroke: currentColor;
 }
 .gesture-trace.releasing { opacity: 0; transition: opacity 180ms; }
 .soft-hardware .gesture-zone[data-direction] .gesture-feedback {
@@ -78,15 +93,15 @@
 }
 .soft-hardware .relative-slider.slider-triggered { outline: none; }
 .soft-hardware .slider-zone.slider-active { background: transparent; box-shadow: none; }
-.soft-hardware .slider-zone.slider-active::after { color: var(--sh-trace); opacity: 1; }
+.soft-hardware .slider-zone.slider-active::after { opacity: 1; }
 .soft-hardware .slider-center .slider-icon {
-  background: #ffffff55; border-radius: 50%; padding: .16em;
+  background: var(--sh-panel); color: var(--sh-text);
+  border-radius: 50%; padding: .16em;
 }
 .soft-hardware .slider-center.slider-active .slider-icon {
-  transform: scale(.94); background: var(--sh-trace); color: var(--sh-slider-ink);
+  transform: scale(.94); background: var(--sh-active); color: var(--sh-active-ink);
   box-shadow: inset 0 1px 3px #0002;
 }
-.soft-hardware .selected { outline: 3px solid var(--sh-text); outline-offset: -3px; }
 .soft-hardware .choice-trigger, .soft-hardware .choice-option {
   background: var(--sh-panel); color: var(--sh-text); border-color: var(--sh-key-edge);
   box-shadow: 0 2px 0 var(--sh-key-edge), inset 0 1px 0 #ffffff55;
@@ -98,8 +113,7 @@
 .swatch[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
 #style-follow-theme { margin-top: 10px; }
 #style-follow-theme[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: -3px; }
-.soft-hardware h4 { margin: 8px 0 0; }
 .appearance-no-motion *, .appearance-no-motion *::before, .appearance-no-motion *::after { animation: none !important; transition: none !important; }
 .appearance-no-motion .gesture-trace line { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .gesture-trace line { visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .soft-hardware *, .soft-hardware *::before, .soft-hardware *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

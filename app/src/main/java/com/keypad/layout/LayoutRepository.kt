@@ -59,17 +59,17 @@ class LayoutRepository(context: Context) {
             return result
         }
 
-        fun decodeCollection(raw: String): LayoutCollection {
+        fun decodeCollection(raw: String, onSkippedControl: () -> Unit = {}): LayoutCollection {
             require(raw.length < MAX_COLLECTION_CHARS) { "布局文件过大" }
             val root = JSONObject(raw)
             return when (root.getInt("version")) {
-                1 -> LayoutCollection.legacy("默认五键", mapOf("默认五键" to decode(raw, validate = true)))
+                1 -> LayoutCollection.legacy("默认五键", mapOf("默认五键" to decode(raw, true, onSkippedControl)))
                 2, 3, 4, 5, 6, 7, 8 -> {
                     val entries = root.getJSONObject("profiles")
                     require(entries.length() in 1..256) { "布局数量无效" }
                     val profiles = entries.keys().asSequence().associateWith { name ->
                         require(name.isNotBlank() && name.length <= 80) { "布局标识无效" }
-                        decode(entries.getJSONObject(name).toString(), validate = true)
+                        decode(entries.getJSONObject(name).toString(), true, onSkippedControl)
                     }
                     val selected = root.getString("selected")
                     require(selected in profiles)
@@ -139,7 +139,7 @@ class LayoutRepository(context: Context) {
                 config.optString("pinchOut", "CTRL+WHEEL_UP"), config.optString("pinchIn", "CTRL+WHEEL_DOWN"))
         }
 
-        fun decode(raw: String, validate: Boolean): Map<String, PadLayout> {
+        fun decode(raw: String, validate: Boolean, onSkippedControl: () -> Unit = {}): Map<String, PadLayout> {
             require(raw.length < MAX_PROFILE_CHARS) { "布局文件过大" }
             val root=JSONObject(raw); require(root.getInt("version") in setOf(1, 3, 4, 5, 6, 7)) { "不支持的布局版本" }
             val variants = defaults().keys.associateWith { orientation ->
@@ -147,7 +147,10 @@ class LayoutRepository(context: Context) {
                 PadLayout(orientation, (0 until a.length()).mapNotNull { index ->
                     val b=a.getJSONObject(index)
                     // Retired in 1.10.2: discard only text controls, preserving the rest of the layout.
-                    if (b.optString("kind", "key") == "text") return@mapNotNull null
+                    if (b.optString("kind", "key") == "text") {
+                        onSkippedControl()
+                        return@mapNotNull null
+                    }
                     val mapping = if (b.has("gestures")) b.getJSONObject("gestures") else JSONObject()
                     val gestures = mapping.keys().asSequence().associateWith { direction -> mapping.getString(direction) }
                     val slider = if (!b.has("slider") || b.isNull("slider")) null else {

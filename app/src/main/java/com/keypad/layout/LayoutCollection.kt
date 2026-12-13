@@ -16,6 +16,38 @@ data class LayoutCollection(
         val id = UUID.randomUUID().toString()
         return copy(selected = id, profiles = profiles + (id to variants), names = names + (id to name))
     }
+    fun addImported(name: String, variants: Map<String, PadLayout>): LayoutCollection {
+        val used = profiles.keys.mapTo(mutableSetOf()) { nameOf(it).trim() }
+        val base = name.trim()
+        var next = base
+        var number = 2
+        while (next in used) {
+            val suffix = "（${number++}）"
+            // The layout format limits names to 40 UTF-16 units. Keep emoji intact.
+            val prefix = base.take(40 - suffix.length).dropLastWhile { it.isHighSurrogate() || it.isWhitespace() }
+            next = prefix + suffix
+        }
+        return add(next, variants)
+    }
+
+    /** Build once so the confirmation describes the same names and identities that will be saved. */
+    fun planImport(imported: LayoutCollection, skipped: Int): LayoutImportPlan {
+        require(profiles.size + imported.profiles.size <= 256) {
+            "现有 ${profiles.size} 套布局，导入后将超过 256 套上限。请先整理布局。"
+        }
+        val renamed = mutableListOf<Pair<String, String>>()
+        var next = this
+        var selectedId: String? = null
+        for ((id, variants) in imported.profiles) {
+            val name = imported.nameOf(id)
+            next = next.addImported(name, variants)
+            val newName = next.nameOf(next.selected)
+            if (name != newName) renamed += name to newName
+            if (id == imported.selected) selectedId = next.selected
+        }
+        val after = next.copy(selected = requireNotNull(selectedId) { "备份缺少当前布局" })
+        return LayoutImportPlan(this, after, imported.profiles.size, renamed, skipped)
+    }
     companion object {
         fun legacy(selected: String, profiles: Map<String, Map<String, PadLayout>>): LayoutCollection {
             val ids = profiles.keys.associateWith { UUID.nameUUIDFromBytes(("keypad-layout:" + it).toByteArray(Charsets.UTF_8)).toString() }
@@ -23,6 +55,14 @@ data class LayoutCollection(
         }
     }
 }
+
+data class LayoutImportPlan(
+    val before: LayoutCollection,
+    val after: LayoutCollection,
+    val count: Int,
+    val renamed: List<Pair<String, String>>,
+    val skipped: Int,
+)
 
 /** Only layouts actually opened for control enter the two-way history. */
 class LayoutHistory {

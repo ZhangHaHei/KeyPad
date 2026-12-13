@@ -60,6 +60,31 @@ class ActionSequenceTest {
         f.runner.start(f.token,listOf(ActionSequenceRunner.Step(listOf("v"),60,0)))
         assertEquals(setOf(25),f.engine.pressedUsages);f.advance(300);assertTrue(f.engine.pressedUsages.isEmpty())
     }
+    @Test fun onlyLongSequencesReportProgressAndStopIsFinal() {
+        val f = Fixture()
+        val events = mutableListOf<Pair<Int, Int>>()
+        f.runner.progress = { session, step, total ->
+            assertEquals(f.token, session)
+            events += step to total
+        }
+        val step = ActionSequenceRunner.Step(listOf("c"), 100, 500)
+        f.runner.start(f.token, listOf(step))
+        f.advance(100)
+        assertTrue(events.isEmpty())
+        f.runner.start(f.token, List(3) { step })
+        f.advance(300)
+        f.runner.cancel()
+        val count = f.reports.size
+        f.advance(2000)
+        assertTrue(f.engine.pressedUsages.isEmpty())
+        assertEquals(count, f.reports.size)
+        assertEquals(listOf(1 to 3, 0 to 0), events)
+        events.clear()
+        f.runner.start(f.token, listOf(step, step))
+        f.advance(700)
+        assertEquals(listOf(1 to 2, 2 to 2, 0 to 0), events)
+    }
+
     @Test fun disconnectPreventsFutureMacroInput() {
         val f=Fixture();f.runner.start(f.token,listOf(ActionSequenceRunner.Step(listOf("c"),60,100),ActionSequenceRunner.Step(listOf("v"),60,0)))
         f.engine.disconnected();val size=f.reports.size;f.advance(1000);assertEquals(size,f.reports.size)

@@ -1,0 +1,36 @@
+#home-host, #dock-context {
+  color: var(--ink); font-size: 14px; overflow-wrap: anywhere;
+}
+#home-host { margin: -6px 0 12px; }
+#dock-context { margin-top: 10px; }
+#dock-loading { padding: 12px 0; }
+#app-message, #control-notice {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  max-width: calc(100% - 32px - var(--dock-left, 0px) - var(--dock-right, 0px));
+  width: max-content; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); font-size: 14px;
+  box-shadow: 0 2px 0 var(--line), 0 6px 18px #33291612;
+  bottom: calc(var(--dock-bottom, 0px) + 14px);
+}
+#app-message { z-index: 60; pointer-events: none; padding: 12px 16px; }
+#control-notice {
+  z-index: 3; display: flex; gap: 12px; align-items: center;
+  padding: 4px 4px 4px 16px; pointer-events: none;
+}
+#control-notice.at-top { top: calc(var(--dock-top, 0px) + 14px); bottom: auto; }
+.notice-copy { min-width: 0; }
+#control-tip { display: block; font-size: 13px; }
+#control-state { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#control-action {
+  flex: none; pointer-events: auto; font-weight: 600; background: var(--soft);
+  min-height: 48px; padding: 8px 14px;
+}
+#control-action:active { background: var(--line); }
+#control-action[data-task="stop"] { background: var(--critical-surface); color: var(--critical); }
+#controller.dock-active #control-notice { visibility: hidden; }
+#controller.dock-active #control-action { pointer-events: none; }
+#control-action:focus-visible { outline-offset: -3px; }
+#controller[data-dock-entry-visible="false"] #dock-corner:focus-visible {
+  color: var(--ink); background: var(--card) !important;
+}
+#controller[data-dock-entry-visible="false"] #dock-corner:focus-visible::after { content: '☰'; }

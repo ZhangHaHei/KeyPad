@@ -13,12 +13,17 @@ const TouchpadSettings = {
     if (document.getElementById('touchpad-actions').hidden) return;
     const control = Editor.currentKey();
     if (!control?.touchpad) { Modal.close('touchpad-actions'); return; }
-    const list = document.getElementById('touchpad-action-bindings'); list.replaceChildren();
+    const list = document.getElementById('touchpad-action-bindings');
+    // Keep the picker opener connected across a save so focus can return to it.
+    this.values ??= {};
     for (const [binding, label] of Object.entries(this.bindings)) {
-      const button = document.createElement('button'); button.className = 'touchpad-binding';
-      const title = document.createElement('strong'); title.textContent = label;
-      const value = document.createElement('span'); value.textContent = this.label(this.action(control.touchpad,binding));
-      button.append(title,value); button.onclick = () => this.pick(binding); list.append(button);
+      if (!this.values[binding]) {
+        const button = document.createElement('button'); button.className = 'touchpad-binding';
+        const title = document.createElement('strong'); title.textContent = label;
+        this.values[binding] = document.createElement('span');
+        button.append(title,this.values[binding]); button.onclick = () => this.pick(binding); list.append(button);
+      }
+      this.values[binding].textContent = this.label(this.action(control.touchpad,binding));
     }
   },
   open() { Modal.open('touchpad-actions'); this.refresh(); },
@@ -26,6 +31,16 @@ const TouchpadSettings = {
     const control = Editor.currentKey(); if (!control?.touchpad) return;
     this.binding = binding;
     this.modifiers = new Set(this.action(control.touchpad,binding).split('+').slice(0,-1));
+    const modifiers = document.getElementById('touchpad-action-modifiers');
+    for (const extra of modifiers.querySelectorAll('[data-action-modifier^="RIGHT_"]')) extra.remove();
+    for (const key of this.modifiers) {
+      if (!key.startsWith('RIGHT_')) continue;
+      const extra = document.createElement('button');
+      extra.textContent = KeyPicker.label(key);
+      extra.dataset.actionModifier = key;
+      extra.onclick = () => this.toggleModifier(key);
+      modifiers.append(extra);
+    }
     document.getElementById('touchpad-action-title').textContent = this.bindings[binding];
     document.getElementById('touchpad-action-msg').textContent = '';
     const presets = document.getElementById('touchpad-action-presets'); presets.replaceChildren();
@@ -33,6 +48,14 @@ const TouchpadSettings = {
       const button = document.createElement('button'); button.textContent = name; button.onclick = () => this.save(action); presets.append(button);
     }
     this.syncModifiers(); Modal.open('touchpad-action-picker');
+  },
+  toggleModifier(key) {
+    const message = document.getElementById('touchpad-action-msg');
+    message.textContent = '';
+    if (this.modifiers.has(key)) this.modifiers.delete(key);
+    else if (this.modifiers.size >= 4) { message.textContent = '最多选择 4 个修饰键'; return; }
+    else this.modifiers.add(key);
+    this.syncModifiers();
   },
   syncModifiers() {
     for (const button of document.querySelectorAll('[data-action-modifier]'))
@@ -46,15 +69,14 @@ const TouchpadSettings = {
     try {
       const changes = { [this.binding]: action };
       const result = await Bridge.call('editorSetTouchpad', { id: control.id, config: changes });
-      Editor.render(result.buttons); this.refresh(); Modal.close('touchpad-action-picker');
+      Editor.render(result.buttons); Modal.close('touchpad-action-picker');
     } catch (error) { document.getElementById('touchpad-action-msg').textContent = error.message; }
     finally { buttons.forEach(button => { button.disabled = false; }); }
   },
 };
 document.getElementById('touchpad-actions-open').onclick = () => TouchpadSettings.open();
-for (const button of document.querySelectorAll('[data-action-modifier]')) button.onclick = () => {
-  const key = button.dataset.actionModifier;
-  if (TouchpadSettings.modifiers.has(key)) TouchpadSettings.modifiers.delete(key); else TouchpadSettings.modifiers.add(key);
-  TouchpadSettings.syncModifiers();
-};
-document.getElementById('touchpad-action-key').onclick = () => KeyPicker.open(key => TouchpadSettings.save([...TouchpadSettings.modifiers,key].join('+')));
+for (const button of document.querySelectorAll('[data-action-modifier]'))
+  button.onclick = () => TouchpadSettings.toggleModifier(button.dataset.actionModifier);
+document.getElementById('touchpad-action-key').onclick = () => KeyPicker.open(
+  key => TouchpadSettings.save([...TouchpadSettings.modifiers,key].join('+')),
+  null, false, key => EditorHelpers.validMainKey(key, 'touchpad', TouchpadSettings.modifiers.size > 0));

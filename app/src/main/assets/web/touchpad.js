@@ -15,7 +15,7 @@
     let scrollRemainder = 0, pinchRemainder = 0, axis = null, lastMoveAt = 0;
     let dragPointer = null;
     let holdTimer = null, holdGeneration = 0;
-    let pendingTwoAt = null;
+    let pendingTwoAt = null, discretePinchSent = false;
     const centroid = () => {
       const values = [...points.values()];
       return { x: values.reduce((s,p) => s+p.x,0)/values.length, y: values.reduce((s,p) => s+p.y,0)/values.length };
@@ -75,6 +75,7 @@
           twoTap=mode==='pending' && tapValid && now()-started<=120 && !held();
           everTwo=true; mode=held() ? 'blocked' : 'two';
           centerStart=centerLast=centroid(); distanceStart=distanceLast=distance();
+          discretePinchSent=false;
           scrollRemainder=pinchRemainder=0; axis=null; pendingTwoAt=null;
           for (const point of points.values()) point.updated=false;
           options.onEnd?.();
@@ -123,7 +124,15 @@
             else if (steps && config.horizontalScroll) options.onMove(0,0,0,steps*(config.naturalScroll ? -1 : 1));
           } else if (mode==='pinching') {
             const steps=Math.trunc(pinchRemainder/Math.log(1.12)); pinchRemainder-=steps*Math.log(1.12);
-            if (steps) options.onAction?.(steps>0 ? 'pinchOut' : 'pinchIn',Math.min(16,Math.abs(steps)));
+            if (steps) {
+              const binding = steps > 0 ? 'pinchOut' : 'pinchIn';
+              const action = config[binding];
+              const discrete = action && !/(^|\+)WHEEL_(UP|DOWN)$/.test(action);
+              if (!discrete || !discretePinchSent) {
+                if (discrete) discretePinchSent = true;
+                options.onAction?.(binding, discrete ? 1 : Math.min(16, Math.abs(steps)));
+              }
+            }
           }
         }
         feedback();
