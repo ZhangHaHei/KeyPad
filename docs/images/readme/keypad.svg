@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="KeyPad">
+  <rect width="108" height="108" rx="26" fill="#F8F3E9"/>
+  <path fill="#793D2B" d="M37,27h34q10,0 10,10v37q0,10 -10,10h-34q-10,0 -10,-10v-37q0,-10 10,-10z"/>
+  <path fill="#A6593E" d="M37,24h34q10,0 10,10v36q0,10 -10,10h-34q-10,0 -10,-10v-36q0,-10 10,-10z"/>
+  <path fill="#FFF5DF" d="M50,35h8q2,0 2,2v8q0,2 -2,2h-8q-2,0 -2,-2v-8q0,-2 2,-2zM36,49h8q2,0 2,2v8q0,2 -2,2h-8q-2,0 -2,-2v-8q0,-2 2,-2zM50,49h8q2,0 2,2v8q0,2 -2,2h-8q-2,0 -2,-2v-8q0,-2 2,-2zM64,49h8q2,0 2,2v8q0,2 -2,2h-8q-2,0 -2,-2v-8q0,-2 2,-2z"/>
+  <path fill="#E9C995" d="M38,66h32q3,0 3,3q0,3 -3,3h-32q-3,0 -3,-3q0,-3 3,-3z"/>
+</svg>

@@ -1,0 +1,42 @@
+{
+  "version": 8,
+  "selected": "slides",
+  "names": {
+    "slides": "演示翻页",
+    "media": "影音遥控"
+  },
+  "profiles": {
+    "slides": {
+      "version": 7,
+      "portrait": [
+        {"id": "start", "label": "开始放映", "key": "F5", "x": 0.055, "y": 0.11, "width": 0.425, "height": 0.124, "color": "#E9B495", "corner": 0.23, "customColor": true},
+        {"id": "exit", "label": "退出放映", "key": "ESC", "x": 0.52, "y": 0.11, "width": 0.425, "height": 0.124, "color": "#607254", "corner": 0.23},
+        {"id": "prev", "label": "上一页", "key": "PAGE_UP", "x": 0.055, "y": 0.27, "width": 0.89, "height": 0.245, "color": "#607254", "corner": 0.23},
+        {"id": "next", "label": "下一页", "key": "PAGE_DOWN", "x": 0.055, "y": 0.545, "width": 0.89, "height": 0.285, "color": "#B7CEAF", "corner": 0.23, "customColor": true}
+      ],
+      "landscape": [
+        {"id": "start", "label": "开始放映", "key": "F5", "x": 0.055, "y": 0.155, "width": 0.245, "height": 0.28, "color": "#E9B495", "corner": 0.23, "customColor": true},
+        {"id": "exit", "label": "退出放映", "key": "ESC", "x": 0.055, "y": 0.485, "width": 0.245, "height": 0.28, "color": "#607254", "corner": 0.23},
+        {"id": "prev", "label": "上一页", "key": "PAGE_UP", "x": 0.335, "y": 0.155, "width": 0.29, "height": 0.61, "color": "#607254", "corner": 0.23},
+        {"id": "next", "label": "下一页", "key": "PAGE_DOWN", "x": 0.655, "y": 0.155, "width": 0.29, "height": 0.61, "color": "#B7CEAF", "corner": 0.23, "customColor": true}
+      ]
+    },
+    "media": {
+      "version": 7,
+      "portrait": [
+        {"id": "pad", "label": "鼠标触控板", "key": "", "x": 0.05, "y": 0.086, "width": 0.9, "height": 0.423, "color": "#607254", "corner": 0.23, "kind": "touchpad", "touchpad": {"showTouchTrace": true, "showMouseButtons": true}},
+        {"id": "volume", "label": "音量", "key": "", "x": 0.05, "y": 0.535, "width": 0.9, "height": 0.115, "color": "#607254", "corner": 0.23, "kind": "relative_slider", "slider": {"positive": "VOLUME_UP", "negative": "VOLUME_DOWN", "center": "MUTE", "icon": "volume", "axis": "horizontal", "step": 16}},
+        {"id": "back", "label": "←", "key": "ARROW_LEFT", "x": 0.05, "y": 0.675, "width": 0.21, "height": 0.15, "color": "#607254", "corner": 0.23},
+        {"id": "play", "label": "播放 / 暂停", "key": "SPACE", "x": 0.29, "y": 0.675, "width": 0.42, "height": 0.15, "color": "#E7BB8F", "corner": 0.23, "customColor": true},
+        {"id": "forward", "label": "→", "key": "ARROW_RIGHT", "x": 0.74, "y": 0.675, "width": 0.21, "height": 0.15, "color": "#607254", "corner": 0.23}
+      ],
+      "landscape": [
+        {"id": "pad", "label": "鼠标触控板", "key": "", "x": 0.035, "y": 0.105, "width": 0.56, "height": 0.67, "color": "#607254", "corner": 0.23, "kind": "touchpad", "touchpad": {"showTouchTrace": true, "showMouseButtons": true}},
+        {"id": "volume", "label": "音量", "key": "", "x": 0.63, "y": 0.105, "width": 0.33, "height": 0.2, "color": "#607254", "corner": 0.23, "kind": "relative_slider", "slider": {"positive": "VOLUME_UP", "negative": "VOLUME_DOWN", "center": "MUTE", "icon": "volume", "axis": "horizontal", "step": 16}},
+        {"id": "back", "label": "←", "key": "ARROW_LEFT", "x": 0.63, "y": 0.585, "width": 0.15, "height": 0.19, "color": "#607254", "corner": 0.23},
+        {"id": "play", "label": "播放 / 暂停", "key": "SPACE", "x": 0.63, "y": 0.345, "width": 0.33, "height": 0.2, "color": "#E7BB8F", "corner": 0.23, "customColor": true},
+        {"id": "forward", "label": "→", "key": "ARROW_RIGHT", "x": 0.81, "y": 0.585, "width": 0.15, "height": 0.19, "color": "#607254", "corner": 0.23}
+      ]
+    }
+  }
+}
