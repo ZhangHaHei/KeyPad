@@ -1,0 +1,32 @@
+/* A preview, an explicit selection indicator and an independent edit target. */
+#layout-list { grid-template-columns: minmax(0,1fr); scroll-padding-block: 6px; }
+.layout-row { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+#layout-list .layout-select, #layout-delete-preview {
+  display: flex; align-items: center; gap: 9px;
+  min-width: 0; padding: 8px 10px;
+}
+#layout-list .layout-select { flex: 1; }
+#layout-list .layout-edit { flex: none; padding-inline: 11px; }
+.layout-description { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
+.layout-description strong { font-size: 15px; font-weight: 650; }
+.layout-description small { font-size: 13px; line-height: 1.4; }
+#layout-list button:focus-visible { outline-offset: -4px; }
+#layout-delete-preview { padding: 0; }
+#layout-delete-preview .dock-mini { width: 76px; height: 70px; }
+#layout-backup-scope, #template-manager-msg { margin-bottom: 8px; }
+#import-skipped:empty { display: none; }
+#import-summary, #import-renamed, #template-remove-name { overflow-wrap: anywhere; }
+#import-duplicates h4 { font-size: 15px; margin: 4px 0; }
+#import-renamed { font-size: 14px; margin: 0; padding-left: 1.3em; }
+#import-renamed li + li { margin-top: 4px; }
+#template-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#template-list button { min-height: 48px; }
+.template-item .sheet-actions { grid-template-columns: 1.45fr 1.1fr 1fr; }
+.template-item .sheet-actions button:not(.primary) {
+  background: transparent; border-color: transparent; box-shadow: none;
+}
+.template-item .sheet-actions button:not(.primary):active { background: var(--soft); }
+@media (max-width: 350px) {
+  .template-item .sheet-actions { gap: 4px; }
+  #layout-list .dock-mini { width: 42px; }
+}

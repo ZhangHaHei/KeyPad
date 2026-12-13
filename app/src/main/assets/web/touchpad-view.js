@@ -33,7 +33,7 @@ const TouchpadView = {
     let pending = { dx: 0, dy: 0, wheel: 0, hWheel: 0 };
     let panelActive = false;
     const ns = 'http://www.w3.org/2000/svg';
-    const request = (action, payload = {}) => Bridge.call('touchpadInput', { sessionId: token, controlId: control.id, action, ...payload });
+    const request = (action, payload = {}) => token == null ? Promise.resolve({ result: 'ACCEPTED' }) : Bridge.call('touchpadInput', { sessionId: token, controlId: control.id, action, ...payload });
     function fail() {
       if (destroyed || failed) return;
       failed = true;
@@ -147,19 +147,26 @@ const TouchpadView = {
     }
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) surface.addEventListener(type, finishPanel);
     for (const button of el.querySelectorAll('.touchpad-mouse-key')) {
+      const name = button.dataset.mouseButton;
+      const press = pointerId => {
+        if (destroyed || failed) return;
+        flush(); discardMotion(); holders.set(pointerId, name); controller.updateMouseVisuals();
+        send('down', { pointerId, button: name }).then(result => {
+          if (result && result.result !== 'ACCEPTED') { holders.delete(pointerId); controller.updateMouseVisuals(); }
+        });
+      };
+      const release = pointerId => {
+        if (!holders.delete(pointerId)) return;
+        flush(); discardMotion(); send('up', { pointerId, button: name }); controller.updateMouseVisuals();
+      };
+      bindControlActivation(button, press, release);
       button.addEventListener('pointerdown', event => {
         if (destroyed || failed || event.button !== 0) return;
         event.preventDefault(); event.stopPropagation(); button.setPointerCapture(event.pointerId);
-        flush(); discardMotion(); holders.set(event.pointerId, button.dataset.mouseButton); controller.updateMouseVisuals();
-        send('down', { pointerId: event.pointerId, button: button.dataset.mouseButton }).then(result => {
-          if (result && result.result !== 'ACCEPTED') { holders.delete(event.pointerId); controller.updateMouseVisuals(); }
-        });
+        press(event.pointerId);
       });
-      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, event => {
-        if (!holders.has(event.pointerId)) return;
-        flush(); discardMotion(); const name = holders.get(event.pointerId); holders.delete(event.pointerId);
-        send('up', { pointerId: event.pointerId, button: name }); controller.updateMouseVisuals();
-      });
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+        button.addEventListener(type, event => release(event.pointerId));
     }
     function sync() {
       const bits = controller.localMouseButtons();

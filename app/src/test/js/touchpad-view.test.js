@@ -21,7 +21,7 @@ class Element {
     this.listeners[type]?.({ type, pointerId: id, clientX: x, clientY: y, button: 0, preventDefault() {}, stopPropagation() {} });
   }
 }
-function setup(config = {}) {
+function setup(config = {}, sessionId = 7) {
   const el = new Element(), surface = new Element(), svg = new Element(), left = new Element(), right = new Element();
   left.dataset.mouseButton = 'left'; right.dataset.mouseButton = 'right';
   el.querySelector = selector => selector === '.touchpad-surface' ? surface : svg;
@@ -38,9 +38,10 @@ function setup(config = {}) {
     } },
   };
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync(require.resolve('../../main/assets/web/control-state.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(require.resolve('../../main/assets/web/touchpad-view.js'), 'utf8') + '\nglobalThis.view = TouchpadView;', context);
   let pad;
-  const controller = { sessionId: 7, localMouseButtons: () => pad?.buttons || 0, updateMouseVisuals: () => pad?.sync() };
+  const controller = { sessionId, localMouseButtons: () => pad?.buttons || 0, updateMouseVisuals: () => pad?.sync() };
   pad = context.view.attach(el, { id: 'pad', touchpad: { showTouchTrace: false, ...config } }, controller);
   return { el, surface, left, right, pad, requests, moves, timers,
     tick(ms = 8) { clock += ms; for (const [id,task] of [...timers]) if(task.at<=clock) {timers.delete(id);task.fn();} },
@@ -50,6 +51,22 @@ const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve()
 let passed = 0;
 async function test(name, run) { await run(); passed++; console.log('PASS', name); }
 (async () => {
+  await test('a preview simulates buttons and drag locally without contacting the input bridge', async () => {
+    const t = setup({longPressToDrag:true}, null);
+    t.left.fire('pointerdown', 2);
+    assert.equal(t.pad.buttons, 1);
+    t.left.fire('pointerup', 2);
+    t.surface.fire('pointerdown', 1);
+    t.tick(500);
+    assert.equal(t.pad.buttons, 1);
+    t.surface.fire('pointermove', 1, 30);
+    t.tick();
+    t.surface.fire('pointerup', 1, 30);
+    await settle();
+    t.pad.destroy();
+    assert.equal(t.pad.buttons, 0);
+    assert.equal(t.requests.length, 0);
+  });
   await test('long press holds after the timer and cancellation releases its own pointer once', async () => {
     const t = setup({longPressToDrag:true});
     t.surface.fire('pointerdown',1); t.tick(499); assert.equal(t.pad.buttons,0);

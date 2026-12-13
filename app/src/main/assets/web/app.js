@@ -1,6 +1,16 @@
 let pollTimer = null;
 let connectionState = '';
 let currentHasMappings = false;
+let currentConnectionId = 0;
+let currentHost = '';
+let messageTimer;
+window.showAppMessage = (text, duration = 3600) => {
+  const el = document.getElementById('app-message');
+  clearTimeout(messageTimer);
+  el.hidden = !text;
+  el.textContent = text;
+  if (text) messageTimer = setTimeout(() => { el.hidden = true; }, duration);
+};
 let statusRequest = 0;
 const Modal = {
   stack: [],
@@ -18,6 +28,7 @@ const Modal = {
     const top = index === this.stack.length - 1;
     if (index >= 0) this.stack.splice(index, 1);
     document.getElementById(id).hidden = true;
+    if (id === 'layout-import-confirm') Layouts.importClosed();
     if (id === 'settings-sheet') ControlDock.settingsClosed();
     this.syncFocus(false);
     if (top && entry?.opener?.isConnected && !entry.opener.closest('[inert]')) entry.opener.focus();
@@ -57,6 +68,8 @@ const ChoicePicker = {
     const trigger = select.nextElementSibling;
     if (!trigger?.classList.contains('choice-trigger')) return;
     trigger.textContent = select.selectedOptions[0]?.textContent || '选择主题';
+    const label = select.getAttribute('aria-label') || select.parentElement.querySelector('span')?.textContent || '选择';
+    trigger.setAttribute('aria-label', label + '，' + trigger.textContent);
     trigger.disabled = select.disabled;
   },
   open(select) {
@@ -147,6 +160,8 @@ window.KeyPadNavigation = {
       if (top) {
         if (top === 'control-dock') await ControlDock.close();
         else if (top === 'connection-sheet') closeConnection();
+        else if (top === 'action-editor') ActionEditor.requestClose();
+        else if (top === 'slider-settings' || top === 'touchpad-settings') Editor.requestSettingsClose(top);
         else Modal.close(top);
         return true;
       }
@@ -168,6 +183,10 @@ window.KeyPadNavigation = {
     if (state.dirty) Modal.open('editor-leave');
     else await Editor.exit(false);
   },
+  macroProgress(session, step, total) {
+    if (session === Controller.sessionId) ControlState.progress(step, total);
+  },
+  onConnectionChanged() { refreshStatus(); },
   onInputSuspended() { Controller.suspend(); },
   onInputResumed() {
     if (!document.getElementById('controller').hidden && ControlDock.phase === 'controlling' && !Modal.top()) Controller.enter();
@@ -180,6 +199,7 @@ const stateLabels = {
 };
 
 function openConnection() {
+  document.getElementById('connection-error').textContent = '';
   document.getElementById('connection-sheet').classList.toggle('from-dock', Modal.stack.some(entry => entry.id === 'control-dock'));
   Modal.open('connection-sheet');
 }
@@ -197,6 +217,11 @@ function keyInk(color) {
   return lum > .18 ? '#191612' : '#fffcf4';
 }
 
+function setStatusText(id, text) {
+  const el = document.getElementById(id);
+  if (el.textContent !== text) el.textContent = text;
+}
+
 async function refreshStatus() {
   const el = document.getElementById('status');
   if (!el) return;
@@ -208,24 +233,42 @@ async function refreshStatus() {
     connectionState = s.state;
     currentHasMappings = s.hasMappings;
     const connected = s.state === 'CONNECTED';
-    ControlDock.status(s.state);
+    currentConnectionId = connected ? s.connectionId : 0;
+    currentHost = connected ? (s.hostName || '已连接的电脑') : '';
+    const host = document.getElementById('home-host');
+    host.hidden = !connected;
+    if (host.textContent !== currentHost) host.textContent = currentHost;
     document.getElementById('preview-controller').hidden = connected;
-    if (!connected && previousState === 'CONNECTED' && !document.getElementById('controller').hidden) Controller.suspend();
-    if (connected && !document.getElementById('controller').hidden && ControlDock.phase === 'controlling' && !Modal.top() && Controller.sessionId == null && !Controller.entering) Controller.enter();
+    ControlState.connectionChanged(currentConnectionId, currentHost, s.state);
+    ControlDock.status(s.state);
     const label = stateLabels[s.state] || s.state;
-    el.textContent = s.detail;
-    document.getElementById('connection-label').textContent = label;
+    if (el.textContent !== s.detail) el.textContent = s.detail;
+    const next = document.getElementById('pairing-next');
+    const hint = s.discoverySeconds > 0 ? '在电脑的蓝牙设置中添加这部手机，并核对配对码。剩余 ' + s.discoverySeconds + ' 秒。'
+      : s.permissionDenied ? '请允许附近设备权限。若没有出现授权窗口，可前往系统设置。'
+      : s.state === 'READY' ? '第一次使用？让新电脑发现手机，再从电脑端添加。'
+      : s.state === 'CONNECTING' ? '关闭面板后仍会继续尝试连接。' : '';
+    next.hidden = !hint;
+    if (next.textContent !== hint) next.textContent = hint;
+    document.getElementById('cancel-connect').hidden = s.state !== 'CONNECTING';
+    document.getElementById('permission-settings').hidden = !s.permissionDenied;
+    if (s.state !== 'READY') {
+      document.getElementById('devices').hidden = true;
+      setStatusText('list-devices', '选择已配对设备 ▸');
+    }
+    setStatusText('connection-label', label);
     document.getElementById('connection-chip').classList.toggle('connected', connected);
     const warning = document.getElementById('home-warning');
-    if (s.layoutWarning) { warning.textContent = s.layoutWarning; warning.hidden = false; }
-    document.getElementById('current-layout').textContent = s.layoutName;
+    if (s.layoutWarning) { setStatusText('home-warning', s.layoutWarning); warning.hidden = false; }
+    setStatusText('current-layout', s.layoutName);
     if (document.getElementById('editor').hidden)
-      document.getElementById('editor-name').textContent = s.layoutName;
-    document.getElementById('key-count').textContent = s.keyCount + ' 个控件';
-    document.getElementById('start-label').textContent = connected ? (s.hasMappings ? '进入控制器' : '配置控件') : '连接设备';
+      setStatusText('editor-name', s.layoutName);
+    setStatusText('key-count', s.keyCount + ' 个控件');
+    setStatusText('start-label', connected ? (s.hasMappings ? '进入控制器' : '配置控件') : '连接设备');
     document.getElementById('disconnect').hidden = !connected;
     document.getElementById('list-devices').disabled = s.state !== 'READY';
-    document.getElementById('discoverable').disabled = !['READY','CONNECTED'].includes(s.state);
+    document.getElementById('discoverable').disabled = s.state !== 'READY' || s.discoverySeconds > 0;
+    document.getElementById('discoverable').hidden = connected;
     document.getElementById('enable').hidden = ['READY','CONNECTING','CONNECTED','DISCONNECTING'].includes(s.state);
     const enter = document.getElementById('enter-controller');
     if (enter) enter.disabled = ['REGISTERING','CONNECTING','DISCONNECTING'].includes(s.state);
@@ -241,13 +284,12 @@ function startPolling() {
   pollTimer = setInterval(refreshStatus, 500);
 }
 
-async function enableBluetooth() {
-  await Bridge.call('enable');
-  refreshStatus();
-}
-
-async function discoverable() {
-  await Bridge.call('discoverable');
+async function connectionAction(type) {
+  const error = document.getElementById('connection-error');
+  error.textContent = '';
+  try { await Bridge.call(type); }
+  catch (e) { error.textContent = e.message; }
+  await refreshStatus();
 }
 
 async function listDevices() {
@@ -257,7 +299,8 @@ async function listDevices() {
     box.innerHTML = '';
     r.devices.forEach(d => {
       const b = document.createElement('button');
-      b.textContent = d.name;
+      const duplicate = r.devices.filter(device => device.name === d.name).length > 1;
+      b.textContent = d.name + (duplicate ? ' · ' + d.address.slice(-5) : '');
       b.dataset.address = d.address;
       b.addEventListener('click', () => connectDevice(d.address));
       box.appendChild(b);
@@ -294,15 +337,11 @@ async function connectDevice(address) {
   }
 }
 
-async function disconnectDevice() {
-  await Bridge.call('disconnect');
-  refreshStatus();
-}
-
-document.getElementById('enable').addEventListener('click', enableBluetooth);
-document.getElementById('discoverable').addEventListener('click', discoverable);
+for (const [id, type] of Object.entries({
+  enable: 'enable', discoverable: 'discoverable', disconnect: 'disconnect',
+  'cancel-connect': 'cancelConnect', 'permission-settings': 'openAppSettings',
+})) document.getElementById(id).addEventListener('click', () => connectionAction(type));
 document.getElementById('list-devices').addEventListener('click', toggleDevices);
-document.getElementById('disconnect').addEventListener('click', disconnectDevice);
 document.getElementById('connection-chip').addEventListener('click', openConnection);
 document.getElementById('open-settings').addEventListener('click', () => Settings.open());
 const settingHelp = {
@@ -328,13 +367,15 @@ document.getElementById('editor-leave-save').addEventListener('click', () => {
 document.getElementById('editor-leave-discard').addEventListener('click', () => {
   Modal.close('editor-leave'); Editor.exit(false);
 });
-document.getElementById('enter-controller').addEventListener('click', () => {
+bindConnectionAction(document.getElementById('enter-controller'), () => [connectionState, currentConnectionId, currentHasMappings].join(':'), () => {
   if (connectionState !== 'CONNECTED') {
     openConnection();
     if (connectionState === 'READY' && document.getElementById('devices').hidden) toggleDevices();
-  } else Controller.enter();
+  } else if (!currentHasMappings) Editor.enter();
+  else Controller.start(currentConnectionId);
 });
-document.getElementById('preview-controller').addEventListener('click', () => Controller.enter());
+document.getElementById('preview-controller').addEventListener('click', () => Controller.preview());
+ControlState.init();
 ControlDock.init();
 
 document.getElementById('edit-layout').addEventListener('click', () => Editor.enter());

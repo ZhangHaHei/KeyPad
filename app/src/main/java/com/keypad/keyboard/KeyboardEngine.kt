@@ -32,7 +32,20 @@ class KeyboardEngine(private val transport: HidTransport, private val onFailure:
         private set
     val pressedUsages: Set<Int> get() = pointers.values.toSet()
 
+    // A reconnect (including the same host) must never revive an earlier approval.
+    var connectionId = 0L
+        private set
+
+    fun openControllerSession(buttons: Map<String, Int>, preview: Boolean, approvedConnection: Long): Long? {
+        if (preview || !connected || approvedConnection != connectionId || buttons.isEmpty()) {
+            closeSession()
+            return null
+        }
+        return openSession(buttons)
+    }
+
     fun connected(): Boolean {
+        connectionId++
         invalidate()
         connected = true
         return transmit(ByteArray(8)) && transmitConsumer(ByteArray(1)) && transmitWheel(0)

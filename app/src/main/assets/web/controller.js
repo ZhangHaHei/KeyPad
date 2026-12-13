@@ -44,37 +44,75 @@ const Controller = {
   sliderControls: new Set(),
   touchpadControls: new Set(),
 
+  previewOnly: true,
+  approvedConnection: 0,
+  hasMappings: false,
+
+  start(connectionId) {
+    if (!connectionId || this.entering) return;
+    this.previewOnly = false;
+    this.approvedConnection = connectionId;
+    return this.enter();
+  },
+
+  preview() {
+    if (this.entering) return;
+    this.previewOnly = true;
+    this.approvedConnection = 0;
+    return this.enter();
+  },
+
+  // Capture the mode with each input; deferred callbacks must never consult a later session.
+  input(type, payload, local = { result: 'ACCEPTED' }) {
+    return payload.sessionId == null ? Promise.resolve(local) : Bridge.call(type, payload);
+  },
+
   async enter({ paused = false } = {}) {
     this.suspend();
     this.entering = true;
     const generation = ++this.generation;
     try {
-      const [c, settings] = await Promise.all([Bridge.call('openController', { paused }), Bridge.call('getSettings'), KeyPicker.load().catch(() => [])]);
+      const preview = this.previewOnly;
+      const connectionId = this.approvedConnection;
+      const [c, settings] = await Promise.all([
+        Bridge.call('openController', { paused, preview, connectionId }),
+        Bridge.call('getSettings'), KeyPicker.load().catch(() => []),
+      ]);
       if (generation !== this.generation) return;
-      this.sessionId = c.sessionId;
-      this.mouseSupported = c.mouseSupported !== false;
+      this.sessionId = preview || paused || !connectionId || this.approvedConnection !== connectionId ? null : c.sessionId;
+      this.hasMappings = c.hasMappings;
+      this.buttons = c.buttons;
+      this.mouseSupported = preview || c.mouseSupported !== false;
       this.layoutId = c.layoutId; this.layoutName = c.layoutName;
       ControlDock.configure(settings);
       this.render(c.buttons);
       document.getElementById('home-warning').hidden = true;
       document.getElementById('home').hidden = true;
       document.getElementById('controller').hidden = false;
-      document.getElementById('pad').inert = paused;
+      document.getElementById('pad').inert = paused || (!preview && this.sessionId == null);
       ControlDock.entered(c, paused);
+      ControlState.render();
+      if (!paused) ControlState.showPreviewTip();
       return true;
     } catch (e) {
       if (generation !== this.generation) return;
+      this.suspend();
+      Bridge.call('closeController').catch(() => {});
       document.getElementById('controller').hidden = true;
       document.getElementById('home').hidden = false;
       const warning = document.getElementById('home-warning');
       warning.textContent = '无法进入控制器：' + e.message;
       warning.hidden = false;
       return false;
-    } finally { this.entering = false; }
+    } finally { if (generation === this.generation) this.entering = false; }
   },
 
   suspend() {
     this.generation++;
+    this.entering = false;
+    ControlState.macro = null;
+    document.getElementById('control-tip').hidden = true;
+    document.getElementById('pad').inert = true;
     this.destroyTouchpads();
     this.destroySliderControls();
     this.sessionId = null;
@@ -86,6 +124,8 @@ const Controller = {
   async exit() {
     ControlDock.reset();
     this.suspend();
+    this.previewOnly = true;
+    this.approvedConnection = 0;
     await Bridge.call('closeController');
     document.getElementById('controller').hidden = true;
     document.getElementById('home').hidden = false;
@@ -124,6 +164,15 @@ const Controller = {
         face.className = 'key-surface';
         face.textContent = b.label;
         el.append(face);
+        const detail = b.kind === 'chord' ? TouchpadSettings.label(b.actions[0].action) :
+          b.kind === 'macro' ? '顺序宏' : EditorHelpers.binding(b.key, KeyPicker.label(b.key));
+        // A symbol alone (e.g. ↑) may be skipped under some speech settings.
+        el.setAttribute('aria-label', detail === b.label || detail.startsWith(b.label + ' ') ?
+          detail : b.label + '，' + detail);
+        const localEvent = (pointerId, type) => ({pointerId, type, keyboard: true, clientX: 0, clientY: 0});
+        bindControlActivation(el,
+          id => this.down(localEvent(id, 'pointerdown'), b, el),
+          (id, cancel) => this.up(localEvent(id, cancel ? 'pointercancel' : 'pointerup')));
       }
       el.dataset.id = b.id;
       el.style.left = (b.x * 100) + '%';
@@ -179,14 +228,14 @@ const Controller = {
       if (!active) return;
       const request = active;
       active = null;
-      Bridge.call('sliderEnd', { ...request, cancelled }).catch(() => {});
+      this.input('sliderEnd', { ...request, cancelled }).catch(() => {});
     };
     const interaction = RelativeSliderInteraction({
       axis: button.slider.axis, step: button.slider.step, invert: button.slider.invert,
       onStep: (action, count) => {
         if (!active || generation !== this.generation) return;
         const operation = epoch;
-        Bridge.call('sliderStep', { ...active, action, count }).then(result => {
+        this.input('sliderStep', { ...active, action, count }, { accepted: button.slider[action] ? count : 0 }).then(result => {
           if (operation !== epoch || generation !== this.generation || !el.isConnected) return;
           if (result.result === 'DISCONNECTED') {
             interaction.stop(); end(); reset(); return;
@@ -206,7 +255,7 @@ const Controller = {
       },
     });
     el.addEventListener('pointerdown', event => {
-      if (active || this.sessionId == null || event.button !== 0) return;
+      if (active || (!this.previewOnly && this.sessionId == null) || event.button !== 0) return;
       const rect = el.getBoundingClientRect();
       if (!interaction.pointerDown(event.pointerId, event.clientX, event.clientY, rect)) return;
       event.preventDefault();
@@ -216,7 +265,7 @@ const Controller = {
       const operation = epoch;
       const request = { sessionId: this.sessionId, controlId: button.id, pointerId: event.pointerId };
       active = request;
-      Bridge.call('sliderBegin', request).then(result => {
+      this.input('sliderBegin', request).then(result => {
         if (operation !== epoch || generation !== this.generation) return;
         if (result.result !== 'ACCEPTED') { interaction.stop(); end(); reset(); }
       }).catch(() => {
@@ -245,9 +294,11 @@ const Controller = {
   },
 
   down(e, button, el) {
-    if (this.sessionId == null || this.pointers.has(e.pointerId)) return;
-    e.preventDefault();
-    el.setPointerCapture(e.pointerId);
+    if ((!this.previewOnly && this.sessionId == null) || this.pointers.has(e.pointerId)) return;
+    if (!e.keyboard) {
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+    }
     const sessionId = this.sessionId;
     const feedbackVersion = (this.feedbackVersions.get(el) || 0) + 1;
     this.feedbackVersions.set(el, feedbackVersion);
@@ -263,9 +314,11 @@ const Controller = {
     }
     el.classList.add('pressed');
     if (button.kind === 'macro') return;
-    Bridge.call('pointerDown', { sessionId, pointerId: e.pointerId, buttonId: button.id }).then(r => {
-      if (sessionId !== this.sessionId || !this.pointers.has(e.pointerId)) return;
+    this.input('pointerDown', { sessionId, pointerId: e.pointerId, buttonId: button.id }).then(r => {
+      if (this.pointers.get(e.pointerId) !== touch) return;
       if (r.result !== 'ACCEPTED') this.up(e);
+    }).catch(() => {
+      if (this.pointers.get(e.pointerId) === touch) this.up(e);
     });
   },
 
@@ -292,7 +345,10 @@ const Controller = {
         return;
       }
       const generation = this.generation;
-      Bridge.call('gestureInput', { sessionId: touch.sessionId, regionId: touch.button.id, dx, dy }).then(result => {
+      const direction = this.direction(dx, dy);
+      const key = touch.button.gestures?.[direction];
+      this.input('gestureInput', { sessionId: touch.sessionId, regionId: touch.button.id, dx, dy },
+        { result: key ? 'ACCEPTED' : 'IGNORED', direction, key }).then(result => {
         if (generation !== this.generation || !touch.el.isConnected ||
             this.feedbackVersions.get(touch.el) !== touch.feedbackVersion) return;
         if (result.result === 'ACCEPTED') {
@@ -310,10 +366,14 @@ const Controller = {
     if (!stillTouched) touch.el.classList.remove('pressed');
     if (touch.button.kind === 'macro') {
       if (e.type === 'pointerup' && touch.sessionId === this.sessionId && Math.hypot(e.clientX-touch.x,e.clientY-touch.y)<=12)
-        Bridge.call('macroInput',{sessionId:touch.sessionId,buttonId:touch.button.id}).catch(()=>{});
+        this.input('macroInput', { sessionId: touch.sessionId, buttonId: touch.button.id })
+          .then(r => { if (r.result !== 'ACCEPTED') window.showAppMessage('顺序宏未启动，请检查连接'); })
+          .catch(() => window.showAppMessage('顺序宏未启动，请检查连接'));
       return;
     }
-    Bridge.call('pointerUp', { sessionId: touch.sessionId, pointerId: e.pointerId });
+    this.input('pointerUp', { sessionId: touch.sessionId, pointerId: e.pointerId }).catch(() => {
+      if (touch.sessionId === this.sessionId) ControlDock.open();
+    });
   },
 
   showFeedback(el, message, accepted = false) {

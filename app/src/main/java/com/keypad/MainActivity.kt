@@ -37,6 +37,7 @@ import com.keypad.bluetooth.PairingService
 import com.keypad.keyboard.KeyCatalog
 import com.keypad.keyboard.KeyboardEngine
 import com.keypad.layout.LayoutHistory
+import com.keypad.layout.LayoutImportPlan
 import com.keypad.layout.LayoutCollection
 import com.keypad.layout.LayoutEditorState
 import com.keypad.layout.LayoutRepository
@@ -68,7 +69,16 @@ class MainActivity : Activity() {
     private var dragOrientation: String? = null
     private var controllerLayout: PadLayout? = null
     private val templateRepository by lazy { TemplateRepository(this) }
-    private val macroRunner by lazy { ActionSequenceRunner(connection.engine) { delay, task -> backHandler.postDelayed({ task() }, delay) } }
+    private val macroRunner by lazy {
+        ActionSequenceRunner(connection.engine) { delay, task -> backHandler.postDelayed({ task() }, delay) }.apply {
+            progress = { session, step, total ->
+                webView?.evaluateJavascript("window.KeyPadNavigation?.macroProgress?.($session,$step,$total)", null)
+            }
+        }
+    }
+    private var pendingImport: Pair<String, LayoutImportPlan>? = null
+    private var discoveryUntil = 0L
+    private var deniedPermission: String? = null
     private class SliderTouch(val token: Long, val pointer: Int, val pulses: MutableSet<Int> = mutableSetOf())
     private val sliderTouches = mutableMapOf<String, SliderTouch>()
     private val pendingSliderTouches = mutableSetOf<SliderTouch>()
@@ -110,6 +120,7 @@ class MainActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun showWeb() {
+        pendingImport = null
         editing = false
         editorPreviewing = false
         controlling = false
@@ -138,6 +149,7 @@ class MainActivity : Activity() {
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                     cancelSliderTouches()
                     connection.engine.closeSession()
+                    pendingImport = null
                     controlling = false; controllerLayout = null; inputSuspended = false
                     editing = false; editorPreviewing = false; clearEditor()
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -239,6 +251,10 @@ class MainActivity : Activity() {
                 "getStatus" -> {
                     val layout = layouts.current.getValue(orientation())
                     replyOk(replyProxy, id, JSONObject().put("state", connection.state.name).put("detail", connection.detail)
+                        .put("connectionId", if (connection.engine.connected) connection.engine.connectionId else 0L)
+                        .put("hostName", if (connection.engine.connected) connection.connectedName else "")
+                        .put("discoverySeconds", (discoveryUntil - SystemClock.elapsedRealtime() + 999).coerceAtLeast(0L) / 1000)
+                        .put("permissionDenied", deniedPermission != null)
                         .put("mouseButtons", connection.engine.heldMouseButtons).put("mouseSupported", connection.wheelSupported()).put("vibrate", keyVibrate).put("keyCount", layout.buttons.size).put("layoutName", layouts.nameOf(layouts.selected))
                         .put("layoutWarning", layoutRepository.warning ?: "")
                         .put("hasMappings", layout.buttons.any { button ->
@@ -309,6 +325,17 @@ class MainActivity : Activity() {
                         replyOk(replyProxy, id, JSONObject())
                     }
                 }
+                "openAppSettings" -> {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", packageName, null)))
+                    replyOk(replyProxy, id, JSONObject())
+                }
+                "cancelConnect" -> {
+                    autoReconnectPending = false
+                    require(connection.cancelConnect()) { "连接状态已更新，请查看当前设备" }
+                    prefs.edit().putBoolean("autoReconnect", false).apply()
+                    replyOk(replyProxy, id, JSONObject())
+                }
                 "disconnect" -> {
                     autoReconnectPending = false
                     prefs.edit().putBoolean("autoReconnect", false).apply()
@@ -353,15 +380,19 @@ class MainActivity : Activity() {
                                 mapping["gesture:${button.id}:$direction"] = KeyCatalog.usages.getValue(key)
                             }
                         }
-                        val token = if (!dockPaused && resumed && hasWindowFocus() && mapping.isNotEmpty()) connection.engine.openSession(mapping)
+                        val preview = payload?.optBoolean("preview", true) != false
+                        val approvedConnection = payload?.optLong("connectionId", 0L) ?: 0L
+                        val token = if (!dockPaused && resumed && hasWindowFocus())
+                            connection.engine.openControllerSession(mapping, preview, approvedConnection)
                             else { connection.engine.closeSession(); null }
                         controlling = true
                         controllerLayout = layout
-                        inputSuspended = dockPaused || token == null
+                        inputSuspended = dockPaused || !resumed || !hasWindowFocus()
                         controlHistory.use(layouts.selected)
                         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         applyImmersive(true)
                         replyOk(replyProxy, id, JSONObject().put("sessionId", token ?: JSONObject.NULL)
+                            .put("hasMappings", mapping.isNotEmpty()).put("preview", preview)
                             .put("layoutId", layouts.selected).put("layoutName", layouts.nameOf(layouts.selected))
                             .put("orientation", direction).put("mouseSupported", connection.wheelSupported()).put("buttons", buttonsJson(layout)))
                     }
@@ -425,6 +456,10 @@ class MainActivity : Activity() {
                         else connection.engine.down(sessionId, pointerId, "key:$buttonId")
                     if (result == KeyboardEngine.Result.ACCEPTED && keyVibrate) vibrate()
                     replyOk(replyProxy, id, JSONObject().put("result", result.name))
+                }
+                "stopMacro" -> {
+                    if (payload?.optLong("sessionId", -1L) == connection.engine.session && controlling) macroRunner.cancel()
+                    replyOk(replyProxy, id, JSONObject())
                 }
                 "macroInput" -> {
                     val args = requireNotNull(payload); val token = args.getLong("sessionId")
@@ -502,8 +537,7 @@ class MainActivity : Activity() {
                                     result = pulse.result
                                     pulse.pointer?.let { pointer -> backHandler.postDelayed({ connection.engine.up(token, pointer) }, 60) }
                                 }
-                                if (action != "up" && result == KeyboardEngine.Result.ACCEPTED && config.hapticFeedback &&
-                                    prefs.getBoolean("appearance.enabled", true)) vibrate()
+                                if (action != "up" && result == KeyboardEngine.Result.ACCEPTED && config.hapticFeedback) vibrate()
                             }
                             "gesture" -> {
                                 val binding = args.getString("binding")
@@ -513,13 +547,12 @@ class MainActivity : Activity() {
                                 val keys = TouchpadAction.keys(config.actions()[binding] ?: "")
                                 if (enabled && keys.isNotEmpty() && connection.engine.heldMouseButtons and 1 == 0) {
                                     val mappings = keys.indices.map { "touchpad:$controlId:action:$binding:$it" }
-                                    repeat(if (KeyCatalog.isWheel(KeyCatalog.usages.getValue(keys.last()))) 1 else count) {
-                                        val pulse = connection.engine.beginActionPulse(token, mappings, count)
-                                        result = pulse.result
-                                        if (pulse.pointers.isNotEmpty()) backHandler.postDelayed({
-                                            pulse.pointers.reversed().forEach { pointer -> connection.engine.up(token, pointer) }
-                                        }, 60)
-                                    }
+                                    val steps = if (KeyCatalog.isWheel(KeyCatalog.usages.getValue(keys.last()))) count else 1
+                                    val pulse = connection.engine.beginActionPulse(token, mappings, steps)
+                                    result = pulse.result
+                                    if (pulse.pointers.isNotEmpty()) backHandler.postDelayed({
+                                        pulse.pointers.reversed().forEach { pointer -> connection.engine.up(token, pointer) }
+                                    }, 60)
                                 }
                             }
                             else -> error("未知触控板操作")
@@ -894,8 +927,10 @@ class MainActivity : Activity() {
                     val keyName = payload?.optString("key", "") ?: ""
                     val state = drafts.getValue(orientation())
                     if (changeEditor {
+                        val old = state.layout.buttons.firstOrNull { it.id == keyId }
+                        val automatic = old != null && old.label == KeyCatalog.displayLabel(old.key)
                         val changed = state.setKeyValue(keyId, keyName)
-                        if (changed) state.setLabel(keyId, KeyCatalog.displayLabel(keyName))
+                        if (changed && automatic) state.setLabel(keyId, KeyCatalog.displayLabel(keyName))
                         changed
                     }) {
                         replyOk(replyProxy, id, editorReply())
@@ -972,6 +1007,7 @@ class MainActivity : Activity() {
                 }
                 "renameLayout" -> {
                     require(!editing && !controlling) { "请先结束当前编辑或控制" }
+                    require(payload?.optString("layoutId", layouts.selected) == layouts.selected) { "当前布局已改变，请重新确认名称" }
                     val name = payload?.optString("name", "")?.trim() ?: ""
                     require(name.isNotBlank() && name.length <= 40) { "请输入 1-40 个字符的名称" }
                     require(persist(layouts.copy(names = layouts.names + (layouts.selected to name)))) { "重命名失败" }
@@ -993,8 +1029,22 @@ class MainActivity : Activity() {
                             .setType("application/json").putExtra(Intent.EXTRA_TITLE, "KeyPad-layouts.json"), 30)
                     } catch (e: Exception) { fileAction = null; replyError(replyProxy, id, "无法打开文件选择器：${e.message}") }
                 }
+                "cancelImportLayouts" -> {
+                    if (pendingImport?.first == payload?.optString("token")) pendingImport = null
+                    replyOk(replyProxy, id, JSONObject())
+                }
+                "confirmImportLayouts" -> {
+                    val (token, plan) = requireNotNull(pendingImport) { "请重新选择要导入的文件" }
+                    require(token == payload?.optString("token") && !editing && !controlling && layouts == plan.before) {
+                        "布局已变化，请重新选择文件"
+                    }
+                    require(persist(plan.after)) { "无法保存导入的布局" }
+                    pendingImport = null
+                    replyOk(replyProxy, id, JSONObject().put("count", plan.count))
+                }
                 "importLayouts" -> {
-                    if (editing) replyError(replyProxy, id, "请先结束当前布局编辑")
+                    pendingImport = null
+                    if (editing || controlling) replyError(replyProxy, id, "请先结束当前编辑或控制")
                     else if (fileAction != null) replyError(replyProxy, id, "请先完成文件选择")
                     else try {
                         fileAction = FileAction(id, replyProxy)
@@ -1100,8 +1150,15 @@ class MainActivity : Activity() {
 
     private fun updateStatus() {
         if (!connection.engine.connected) cancelSliderTouches()
+        // Clear pressed visuals as soon as the active connection changes. The normal
+        // status poll also covers updates while the WebView is paused or loading.
+        if (resumed && controlling) webView?.evaluateJavascript("window.KeyPadNavigation?.onConnectionChanged?.()", null)
         maybeAutoReconnect()
         if (connection.state == ConnectionManager.State.CONNECTED) {
+            if (discoveryUntil != 0L) {
+                discoveryUntil = 0L
+                stopPairing()
+            }
             val addr = connection.connectedAddress
             if (addr.isNotEmpty()) prefs.edit().putString("lastDevice", addr).apply()
         }
@@ -1118,7 +1175,7 @@ class MainActivity : Activity() {
     }
 
     private fun enable() {
-        if (!connection.hasPermission() && Build.VERSION.SDK_INT >= 31) {
+        if (Build.VERSION.SDK_INT >= 31 && !connection.hasPermission()) {
             requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 10)
         } else connection.start()
     }
@@ -1130,7 +1187,7 @@ class MainActivity : Activity() {
         }
         connection.start()
         if (connection.state != ConnectionManager.State.READY && connection.state != ConnectionManager.State.CONNECTED) {
-            toast("请先开启系统蓝牙并等待 HID 注册成功"); return
+            toast("请先打开手机蓝牙，等待蓝牙键盘就绪"); return
         }
         val ready = object : ResultReceiver(Handler(Looper.getMainLooper())) {
             override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
@@ -1165,16 +1222,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun importFrom(uri: android.net.Uri): Int {
-        val imported = LayoutRepository.decodeCollection(readImportText(uri))
-        var next = layouts
-        var selected = layouts.selected
-        imported.profiles.forEach { (id, variants) ->
-            next = next.add(imported.nameOf(id), variants)
-            if (id == imported.selected) selected = next.selected
-        }
-        require(persist(next.copy(selected = selected))) { "无法保存导入的布局" }
-        return imported.profiles.size
+    private fun prepareImport(uri: android.net.Uri): JSONObject {
+        var skipped = 0
+        val imported = LayoutRepository.decodeCollection(readImportText(uri)) { skipped++ }
+        val plan = layouts.planImport(imported, skipped)
+        val token = java.util.UUID.randomUUID().toString()
+        pendingImport = token to plan
+        val renamed = JSONArray()
+        plan.renamed.forEach { (from, to) -> renamed.put(JSONObject().put("from", from).put("to", to)) }
+        return JSONObject().put("count", plan.count).put("token", token).put("renamed", renamed)
+            .put("skipped", plan.skipped).put("selectedName", plan.after.nameOf(plan.after.selected))
     }
 
     @Deprecated("Platform activity result")
@@ -1196,8 +1253,7 @@ class MainActivity : Activity() {
                     replyOk(action.reply, action.id, JSONObject().put("name", "KeyPad-layouts.json"))
                 } else {
                     require(!editing) { "请先结束当前布局编辑" }
-                    val count = importFrom(uri)
-                    replyOk(action.reply, action.id, JSONObject().put("count", count))
+                    replyOk(action.reply, action.id, prepareImport(uri))
                 }
             } catch (e: Exception) {
                 replyError(action.reply, action.id, (if (requestCode == 30) "导出失败：" else "导入失败：") +
@@ -1206,16 +1262,23 @@ class MainActivity : Activity() {
             return
         }
         if (requestCode == 20) {
-            if (resultCode == RESULT_CANCELED) stopPairing()
-            else toast("请保持此页打开，从 Windows 添加手机并确认配对")
+            if (resultCode <= 0 || connection.engine.connected) {
+                discoveryUntil = 0L
+                stopPairing()
+            } else discoveryUntil = SystemClock.elapsedRealtime() + resultCode * 1000L
         }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+        if (requestCode !in 10..11 || Build.VERSION.SDK_INT < 31) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            deniedPermission = null
             if (requestCode == 11) discoverable() else connection.start()
-        } else toast("权限未授权，可以再次点击启用或到系统设置授权")
+        } else {
+            deniedPermission = if (requestCode == 11) Manifest.permission.BLUETOOTH_ADVERTISE else Manifest.permission.BLUETOOTH_CONNECT
+            toast("未获得附近设备权限，可以重试或前往系统设置授权")
+        }
     }
 
     private fun orientation() = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "landscape" else "portrait"
@@ -1455,6 +1518,9 @@ class MainActivity : Activity() {
         super.onResume()
         webView?.onResume()
         resumed = true
+        deniedPermission?.let {
+            if (checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED) deniedPermission = null
+        }
         connection.onResume()
         autoReconnectPending = prefs.getBoolean("autoReconnect", true) && prefs.getString("lastDevice", null) != null
         maybeAutoReconnect()

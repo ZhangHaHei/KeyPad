@@ -1,0 +1,26 @@
+/* An outlined footprint, scaled to the editor; it never captures a drag. */
+.editor-entrance {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  border: 1px dashed var(--ink);
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--paper);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+#editor.previewing .editor-entrance { display: none; }
+#editor:not(.previewing) .edit-key.selected.from-list { z-index: 3; }
+#editor-conflicts, #editor-msg {
+  order: -1;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#editor-conflicts.advisory { color: var(--paper-muted); }
+#editor-control-list button, #editor-actions button,
+#keyboard-action-modifiers button, #touchpad-action-modifiers button,
+.action-step > button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#editor-delete:not(:disabled) { color: var(--critical); }
+#editor-draft-confirm .modal-box { width: min(100%,400px); }

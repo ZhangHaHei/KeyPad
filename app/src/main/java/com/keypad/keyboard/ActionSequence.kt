@@ -22,16 +22,25 @@ class ActionSequenceRunner(private val engine: KeyboardEngine, private val sched
     data class Step(val buttons: List<String>, val holdMs: Int, val delayMs: Int)
     private var generation = 0
     private var token: Long? = null
+    private var showProgress = false
     private var held = emptyList<Int>()
+    var progress: ((session: Long, step: Int, total: Int) -> Unit)? = null
+    private fun finish() {
+        val session = token ?: return
+        token = null
+        if (showProgress) progress?.invoke(session, 0, 0)
+    }
+
     fun cancel() {
         generation++
         token?.let { session -> held.forEach { engine.up(session, it) } }
-        held = emptyList(); token = null
+        held = emptyList(); finish()
     }
     fun start(session: Long, steps: List<Step>): KeyboardEngine.Result {
         if (!engine.connected) return KeyboardEngine.Result.DISCONNECTED
         if (session != engine.session || steps.isEmpty()) return KeyboardEngine.Result.IGNORED
         cancel(); token = session
+        showProgress = steps.sumOf { it.holdMs + it.delayMs } - steps.last().delayMs >= 600
         val run = generation
         fun current() = generation == run && engine.connected && engine.session == session
         fun execute(index: Int): KeyboardEngine.Result {
@@ -40,12 +49,13 @@ class ActionSequenceRunner(private val engine: KeyboardEngine, private val sched
             val pulse = engine.beginActionPulse(session, step.buttons)
             if (pulse.result != KeyboardEngine.Result.ACCEPTED) { cancel(); return pulse.result }
             held = pulse.pointers
+            if (showProgress) progress?.invoke(session, index + 1, steps.size)
             schedule(step.holdMs.toLong()) {
                 if (current()) {
                     held.forEach { engine.up(session, it) }; held = emptyList()
                     if (index + 1 < steps.size) schedule(step.delayMs.toLong()) {
                         if (current()) execute(index + 1)
-                    } else token = null
+                    } else finish()
                 }
             }
             return pulse.result

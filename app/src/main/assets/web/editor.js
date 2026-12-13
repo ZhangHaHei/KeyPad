@@ -12,9 +12,10 @@ const KeyPicker = {
     return this.keys;
   },
   label(name) { return this.keys?.find(key => key.name === name)?.label || name.replaceAll('_', ' '); },
-  async open(callback, current = null, symbolsOnly = false) {
+  async open(callback, current = null, describe = false, allowed = null) {
     this.current = current;
-    this.symbolsOnly = symbolsOnly;
+    this.describe = describe;
+    this.allowed = allowed;
     this.callback = callback;
     document.getElementById('key-search').value = '';
     Modal.open('key-picker');
@@ -28,7 +29,8 @@ const KeyPicker = {
     const query = document.getElementById('key-search').value;
     const list = document.getElementById('key-picker-list');
     list.replaceChildren();
-    const groups = KeyChoices.groups(this.keys || [], query);
+    const keys = (this.keys || []).filter(key => !this.allowed || this.allowed(key.name));
+    const groups = KeyChoices.groups(keys, query);
     for (const group of groups) {
       const section = document.createElement('section');
       section.className = 'key-picker-group';
@@ -40,8 +42,8 @@ const KeyPicker = {
       grid.className = 'key-picker-grid';
       for (const key of group.keys) {
         const button = document.createElement('button');
-        button.textContent = this.symbolsOnly ? SliderView.keySymbol(key.name) : key.label;
-        button.setAttribute('aria-label', key.label);
+        button.textContent = this.describe ? EditorHelpers.binding(key.name, key.label) : key.label;
+        button.setAttribute('aria-label', EditorHelpers.binding(key.name, key.label));
         button.setAttribute('aria-current', String(key.name === this.current));
         button.dataset.key = key.name;
         button.addEventListener('click', () => { Modal.close('key-picker'); this.callback(key.name); });
@@ -50,9 +52,11 @@ const KeyPicker = {
       section.append(heading, grid);
       list.appendChild(section);
     }
-    const exact = KeyChoices.exactMatches(this.keys || [], query);
+    const exact = KeyChoices.exactMatches(keys, query);
     const shifted = KeyChoices.shiftedAction(query);
-    document.getElementById('key-picker-msg').textContent = exact.length ? '已匹配，点按下方按键即可设置' :
+    const unavailable = this.allowed && !exact.length && KeyChoices.exactMatches(this.keys || [], query).length;
+    document.getElementById('key-picker-msg').textContent = unavailable ? '这个按键不能用于当前动作，请选择普通键' :
+      exact.length ? '已匹配，点按下方按键即可设置' :
       groups.length ? '' : shifted ? '该字符需要组合键：' + shifted.split('+').map(key=>this.label(key)).join(' + ') : '没有匹配的按键，请尝试键名';
   },
 };
@@ -71,7 +75,7 @@ const SliderView = {
   symbol(slider, action) { return this.keySymbol(slider[action]); },
   displayName(button) {
     const fallback = this.names[button.slider.icon] || '相对滑条';
-    return button.label && !/[A-Za-z]/.test(button.label) ? button.label : fallback;
+    return button.label || fallback;
   },
   render(el, button) {
     const slider = button.slider;
@@ -115,12 +119,13 @@ const Editor = {
   async enter(preserveSelection = false) {
     try {
       if (this.drag) await this.finish(false);
+      // Do not begin a native editing session if the key library cannot load.
+      await Promise.all([KeyPicker.load(), Bridge.call('getSettings').then(s => { this.dockSettings = s; }).catch(() => {})]);
       const r = await Bridge.call('editorLoad');
       this.orientation = r.orientation;
       document.getElementById('editor-name').textContent = r.layoutName;
       document.getElementById('editor-orientation').textContent = r.orientation === 'landscape' ? '横屏布局' : '竖屏布局';
       this.selectedId = preserveSelection && r.buttons.some(button => button.id === this.selectedId) ? this.selectedId : null;
-      await KeyPicker.load();
       this.render(r.buttons);
       this.setMsg('');
       document.getElementById('home-warning').hidden = true;
@@ -128,7 +133,14 @@ const Editor = {
       document.getElementById('editor').hidden = false;
       return true;
     } catch (e) {
-      document.getElementById('status').textContent = '无法打开编辑器：' + e.message;
+      const message = '无法打开编辑器，请重试。' + e.message;
+      if (preserveSelection) this.setMsg(message);
+      else if (this.returnToController) window.showAppMessage(message);
+      else {
+        const warning = document.getElementById('home-warning');
+        warning.textContent = message;
+        warning.hidden = false;
+      }
       return false;
     }
   },
@@ -155,6 +167,15 @@ const Editor = {
 
   setMsg(m) { document.getElementById('editor-msg').textContent = m || ''; },
 
+  confirmDraft(title, apply, discard) {
+    const id = 'editor-draft-confirm';
+    document.getElementById('editor-draft-title').textContent = title;
+    document.getElementById('editor-draft-apply').onclick = () => { Modal.close(id); apply(); };
+    document.getElementById('editor-draft-discard').onclick = () => { Modal.close(id); discard(); };
+    document.getElementById('editor-draft-stay').onclick = () => Modal.close(id);
+    Modal.open(id);
+  },
+
   async togglePreview(show = !this.previewing) {
     if (show === this.previewing) return;
     try { await Bridge.call('setEditorPreview', { enabled: show }); }
@@ -162,12 +183,17 @@ const Editor = {
     this.previewing = show;
     document.getElementById('editor').classList.toggle('previewing', show);
     document.getElementById('editor-preview-exit').hidden = !show;
+    document.getElementById(show ? 'editor-preview-exit' : 'editor-preview').focus();
   },
 
   render(buttons) {
     this.buttons = buttons;
     const canvas = document.getElementById('editor-canvas');
     canvas.innerHTML = '';
+    const entrance = document.createElement('div');
+    entrance.className = 'editor-entrance';
+    entrance.setAttribute('aria-hidden','true');
+    canvas.appendChild(entrance);
     buttons.forEach(b => {
       const el = document.createElement('div');
       el.className = 'edit-key';
@@ -191,7 +217,8 @@ const Editor = {
       if (b.kind === 'gesture') {
         const hint = document.createElement('small');
         hint.className = 'gesture-hint';
-        hint.textContent = '滑动区域 · ↑ ↓ ← →';
+        const mapped = GestureDirections.filter(d => b.gestures?.[d.name]);
+        hint.textContent = mapped.length ? mapped.map(d => d.arrow + ' ' + KeyPicker.label(b.gestures[d.name])).join(' · ') : '未设置手势';
         el.appendChild(hint);
       }
       const handle = document.createElement('span');
@@ -225,13 +252,20 @@ const Editor = {
   renderControlList() {
     const list = document.getElementById('editor-control-list');
     list.replaceChildren();
-    for (const control of this.buttons) {
+    for (const [index,control] of this.buttons.entries()) {
       const button = document.createElement('button');
-      button.textContent = control.kind === 'relative_slider' ? SliderView.displayName(control) : control.label;
+      button.textContent = (index + 1) + ' · ' + this.describeControl(control);
       button.setAttribute('aria-current', String(control.id === this.selectedId));
-      button.onclick = () => { this.selectedId = control.id; this.applySelection(); this.renderControlList(); };
+      button.onclick = () => { this.selectedId = control.id; this.applySelection(true); };
       list.append(button);
     }
+  },
+
+  describeControl(control) {
+    if (control.kind === 'relative_slider') return SliderView.displayName(control);
+    const action = control.kind === 'key' ? KeyPicker.label(control.key) :
+      control.kind === 'chord' ? TouchpadSettings.label(control.actions[0].action) : '';
+    return action && action !== control.label ? control.label + ' · ' + action : control.label;
   },
 
   place(el) {
@@ -241,39 +275,66 @@ const Editor = {
     el.style.height = (el.dataset.height * 100) + '%';
   },
 
-  applySelection() {
+  applySelection(fromList = false) {
     document.querySelectorAll('.edit-key').forEach(el => {
       el.classList.toggle('selected', el.dataset.id === this.selectedId);
+      el.classList.toggle('from-list', fromList && el.dataset.id === this.selectedId);
     });
     const selected = Array.from(document.querySelectorAll('.edit-key')).some(el => el.dataset.id === this.selectedId);
     for (const button of document.querySelectorAll('#editor-fine button[data-step]')) button.disabled = !selected;
     for (const id of ['editor-setkey', 'editor-setlabel', 'editor-style', 'editor-delete'])
       document.getElementById(id).disabled = !selected;
     const key = this.buttons.find(button => button.id === this.selectedId);
+    document.querySelectorAll('#editor-control-list button').forEach((button,i) =>
+      button.setAttribute('aria-current', String(this.buttons[i]?.id === this.selectedId)));
     document.getElementById('editor-selection').textContent = key
-      ? '已选：' + (key.kind === 'relative_slider' ? SliderView.displayName(key) : key.label)
+      ? '正在编辑 ' + this.describeControl(key)
       : '点选控件编辑 · 横竖屏位置和尺寸分别保存';
-    const kind = this.buttons.find(button => button.id === this.selectedId)?.kind;
+    const kind = key?.kind;
+    const remove = document.getElementById('editor-delete');
+    const shared = kind && kind !== 'key';
+    remove.textContent = shared ? '双向删除' : '删除';
+    remove.setAttribute('aria-label', shared ? '从横竖屏移除选中控件' : '从当前方向移除选中按键');
     document.getElementById('editor-setkey').textContent = kind === 'gesture' ? '手势映射' : ['chord','macro'].includes(kind) ? '动作设置' : kind === 'touchpad' ? '触控板设置' : kind === 'relative_slider' ? '滑条设置' : '改映射';
   },
 
   markConflicts() {
-    const keys = [...document.querySelectorAll('#editor-canvas .edit-key:not(.gesture-zone):not(.relative-slider):not(.touchpad)')];
+    const entrance = document.querySelector('#editor-canvas .editor-entrance');
+    if (!entrance) return;
+    const dock = EditorHelpers.entrance(this.dockSettings || ControlDock.settings, this.orientation,
+      window.innerWidth, window.innerHeight, DockGesture);
+    Object.assign(entrance.dataset, dock);
+    this.place(entrance);
+    const keys = [...document.querySelectorAll('#editor-canvas .edit-key')];
     const rects = keys.map(el => {
       const { x, y, width, height } = el.dataset;
       return { x: +x, y: +y, width: +width, height: +height };
     });
-    keys.forEach(el => el.classList.remove('collision'));
+    const button = this.buttons.map(b => ['key','chord','macro'].includes(b.kind));
+    const warnings = [];
+    const nearDock = rects.findIndex(rect => EditorHelpers.overlaps(rect, dock));
+    if (nearDock >= 0) warnings.push('「' + this.buttons[nearDock].label + '」与' +
+      (dock.hidden ? '右上角长按区' : '控制舱入口') + '重叠，可移动控件或调整入口。');
+    keys.forEach(el => el.classList.remove('collision','obstructed'));
     let pairs = 0;
+    let firstOverlap = '';
     for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
-      const a = rects[i], b = rects[j];
-      if (a.x < b.x + b.width - .00001 && a.x + a.width > b.x + .00001 &&
-          a.y < b.y + b.height - .00001 && a.y + a.height > b.y + .00001) {
+      if (!EditorHelpers.overlaps(rects[i], rects[j])) continue;
+      if (button[i] && button[j]) {
         keys[i].classList.add('collision'); keys[j].classList.add('collision'); pairs++;
+      } else {
+        const under = button[i] ? j : i;
+        keys[under].classList.add('obstructed');
+        if (!firstOverlap) firstOverlap = '「' + this.buttons[under].label + '」有遮挡，可从控件列表选中后移开，也可保留叠放。';
       }
     }
-    document.getElementById('editor-conflicts').textContent = pairs ?
-      `本${this.orientation === 'landscape' ? '横屏' : '竖屏'}有 ${pairs} 处普通按键重叠；红色标记的按键须移开后保存。` : '';
+    if (firstOverlap) warnings.push(firstOverlap);
+    if (pairs) warnings.unshift('有 ' + pairs + ' 处按键重叠，移开标记的按键后才能保存。');
+    const message = document.getElementById('editor-conflicts');
+    if (this.drag) return; // Reflowing the toolbar mid-drag would also resize the canvas.
+    const text = warnings.join(' ');
+    message.classList.toggle('advisory', pairs === 0);
+    if (message.textContent !== text) message.textContent = text;
   },
 
   scheduleConflicts() {
@@ -289,7 +350,7 @@ const Editor = {
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
     this.selectedId = id;
-    this.applySelection();
+    this.applySelection(el.classList.contains('from-list'));
     Bridge.call('editorBeginDrag', { id, orientation: this.orientation });
     const rect = document.getElementById('editor-canvas').getBoundingClientRect();
     this.drag = {
@@ -364,8 +425,21 @@ const Editor = {
     } catch (e) { this.setMsg(e.message); }
   },
 
-  async undo() { const r = await Bridge.call('editorUndo'); this.render(r.buttons); },
-  async reset() { Modal.open('editor-reset-confirm'); },
+  async undo() {
+    try {
+      const r = await Bridge.call('editorUndo');
+      if (!r.buttons.some(b=>b.id===this.selectedId)) this.selectedId = null;
+      this.render(r.buttons);
+      this.setMsg('已撤销上一步');
+    } catch (e) { this.setMsg(e.message); }
+  },
+  reset() {
+    const direction = this.orientation === 'landscape' ? '横屏' : '竖屏';
+    document.querySelector('#editor-reset-confirm p').textContent =
+      '恢复本次编辑前的' + direction + '排布。组合键、顺序宏、手势区、滑条、触控板的增删和共用设置也会在两个方向恢复。可撤销。';
+    document.getElementById('editor-reset-msg').textContent = '';
+    Modal.open('editor-reset-confirm');
+  },
 
   toggleGrid() {
     this.snap = !this.snap;
@@ -376,14 +450,17 @@ const Editor = {
 
   addKey() {
     this.pickKey(key => Bridge.call('editorAddKey', { key })
-      .then(r => this.render(r.buttons)).catch(e => this.setMsg(e.message)));
+      .then(r => {
+        this.selectedId = EditorHelpers.newId(this.buttons, r);
+        this.setMsg('');
+        this.render(r.buttons);
+      }).catch(e => this.setMsg(e.message)));
   },
 
   async addGesture() {
     try {
-      const previous = new Set(this.buttons.map(button => button.id));
       const r = await Bridge.call('editorAddGesture');
-      this.selectedId = r.buttons.find(button => !previous.has(button.id))?.id || null;
+      this.selectedId = EditorHelpers.newId(this.buttons, r);
       this.render(r.buttons);
       this.openGestures();
     } catch (e) { this.setMsg(e.message); }
@@ -399,9 +476,8 @@ const Editor = {
       button.dataset.preset = preset;
       button.addEventListener('click', async () => {
         try {
-          const previous = new Set(this.buttons.map(control => control.id));
           const result = await Bridge.call('editorAddSlider', { preset });
-          this.selectedId = result.buttons.find(control => !previous.has(control.id))?.id || null;
+          this.selectedId = EditorHelpers.newId(this.buttons, result);
           this.render(result.buttons);
           Modal.close('slider-presets');
           this.openSlider();
@@ -423,24 +499,40 @@ const Editor = {
       else this.setMsg(error.message);
     }
   },
-  openTouchpad() {
+  openTouchpad(appearance = false) {
     Modal.open('touchpad-settings');
     document.getElementById('touchpad-settings-msg').textContent = '';
-    this.renderTouchpadSettings();
+    this.renderTouchpadSettings(true);
+    const heading = document.getElementById(appearance ? 'touchpad-appearance' : 'touchpad-settings-title');
+    heading.focus();
+    heading.scrollIntoView({block:'start'});
   },
-  renderTouchpadSettings() {
+  renderTouchpadSettings(initial = false) {
     const control = this.currentKey();
     if (!control?.touchpad) { Modal.close('touchpad-settings'); return; }
     document.getElementById('touchpad-settings-title').textContent = control.label;
     for (const [key,value] of Object.entries(control.touchpad)) {
       const input = document.querySelector('#touchpad-settings [data-touchpad-setting="'+key+'"]');
       if (!input) continue;
-      if (input.type === 'checkbox') input.checked = value; else input.value = value;
+      if (input.type === 'checkbox') input.checked = value;
+      else if (initial) {
+        input.value = EditorHelpers.numberText(value);
+        input.removeAttribute('aria-invalid');
+      }
     }
-    const canvas = document.getElementById('editor-canvas').getBoundingClientRect();
-    const small = control.width * canvas.width < 180 || control.height * canvas.height < (control.touchpad.showMouseButtons ? 180 : 120);
-    document.getElementById('touchpad-size-warning').hidden = !small;
+    // Evaluate the full-screen controller, not the shortened editor canvas.
+    const showButtons = control.touchpad.showMouseButtons;
+    const small = control.width * window.innerWidth < 180 || control.height * window.innerHeight < (showButtons ? 180 : 120);
+    const warning = document.getElementById('touchpad-size-warning');
+    const covered = document.querySelector('.edit-key.selected')?.classList.contains('obstructed');
+    warning.hidden = !small && !covered;
+    warning.textContent = [
+      small ? showButtons ? '触控板较小，建议放大后检查左右键能否点按。' : '触控板较小，建议放大以留出滑动空间。' : '',
+      covered ? '其他控件挡住了触控板，返回画布后可调整位置或保留叠放。' : '',
+    ].filter(Boolean).join(' ');
     if (typeof TouchpadSettings !== 'undefined') TouchpadSettings.refresh();
+    document.getElementById('touchpad-actions-open').textContent =
+      control.touchpad.pinchEnabled ? '捏合动作' : '预设捏合动作（手势未开启）';
   },
   async setTouchpad(changes) {
     const control = this.currentKey();
@@ -449,48 +541,53 @@ const Editor = {
     try {
       const r = await Bridge.call('editorSetTouchpad', { id: control.id, config: changes });
       message.textContent = ''; this.render(r.buttons);
-    } catch (error) { message.textContent = error.message; this.renderTouchpadSettings(); }
+      return true;
+    } catch (error) { message.textContent = error.message; this.renderTouchpadSettings(); return false; }
   },
 
-  async openSlider() {
+  openSlider() {
     Modal.open('slider-settings');
     document.getElementById('slider-settings-msg').textContent = '';
-    this.renderSliderSettings();
-    try { await KeyPicker.load(); this.renderSliderSettings(); }
-    catch (e) { document.getElementById('slider-settings-msg').textContent = e.message; }
+    this.renderSliderSettings(true);
   },
 
-  renderSliderSettings() {
+  renderSliderSettings(initial = false) {
     const control = this.buttons.find(button => button.id === this.selectedId);
     if (!control?.slider) return;
     document.getElementById('slider-settings-title').textContent = SliderView.displayName(control) + ' · ' + (this.orientation === 'landscape' ? '横屏' : '竖屏');
     const slider = control.slider;
     document.getElementById('slider-axis').value = slider.axis;
-    document.getElementById('slider-step').value = slider.step;
+    if (initial) {
+      document.getElementById('slider-step').value = EditorHelpers.numberText(slider.step);
+      document.getElementById('slider-step').removeAttribute('aria-invalid');
+    }
     document.getElementById('slider-invert').checked = slider.invert;
     document.getElementById('slider-haptic').checked = slider.haptic;
     document.getElementById('slider-icon').value = slider.icon;
     ChoicePicker.sync(document.getElementById('slider-axis'));
     ChoicePicker.sync(document.getElementById('slider-icon'));
     const list = document.getElementById('slider-bindings');
+    const focused = document.activeElement?.dataset.sliderAction || document.activeElement?.dataset.clearSliderAction;
     list.replaceChildren();
-    for (const [action, label] of [['positive','正向'],['negative','负向'],['center','中心点击']]) {
+    for (const [action, label] of EditorHelpers.sliderRows(slider)) {
       const row = document.createElement('div');
       row.className = 'gesture-binding';
       const name = document.createElement('span');
       name.textContent = label;
       const bind = document.createElement('button');
-      bind.textContent = SliderView.symbol(slider, action);
-      bind.setAttribute('aria-label', label + (slider[action] ? '：' + KeyPicker.label(slider[action]) + '，点按更换按键' : '未设置，点按选择按键'));
+      bind.textContent = slider[action] ? EditorHelpers.binding(slider[action], KeyPicker.label(slider[action])) : '未设置';
+      bind.setAttribute('aria-label', label + '，' + bind.textContent + '，点按选择按键');
       bind.dataset.sliderAction = action;
       bind.addEventListener('click', () => KeyPicker.open(key => this.setSlider({ [action]: key }), slider[action], true));
       const clear = document.createElement('button');
       clear.textContent = '清空';
       clear.setAttribute('aria-label', '清空' + label + '映射');
+      clear.dataset.clearSliderAction = action;
       clear.disabled = !slider[action];
       clear.addEventListener('click', () => this.setSlider({ [action]: '' }));
       row.append(name, bind, clear);
       list.appendChild(row);
+      if (focused === action) bind.focus();
     }
   },
 
@@ -500,8 +597,50 @@ const Editor = {
     try {
       const result = await Bridge.call('editorSetSlider', { id: this.selectedId, ...values });
       this.render(result.buttons);
-      this.renderSliderSettings();
-    } catch (e) { message.textContent = e.message; this.renderSliderSettings(); }
+      return true;
+    } catch (e) { message.textContent = e.message; this.renderSliderSettings(); return false; }
+  },
+
+  // Number inputs are the draft. Updating a switch, mapping or orientation must
+  // never replace an in-progress value, including a temporarily empty field.
+  numericFields(panel) {
+    return [...document.querySelectorAll('#' + panel + ' input[type=number]')];
+  },
+  requestSettingsClose(panel) {
+    if (this.applyingNumbers) return;
+    const key = this.currentKey();
+    const config = key?.slider || key?.touchpad;
+    const changed = config && this.numericFields(panel).some(input =>
+      input.value === '' || Math.fround(input.value) !== Math.fround(config[input.dataset.touchpadSetting || 'step']));
+    if (!changed) { Modal.close(panel); return; }
+    this.confirmDraft('应用修改的数值？其余设置将保留。',
+      () => this.applyNumbers(panel, true), () => Modal.close(panel));
+  },
+  async applyNumbers(panel, close = false) {
+    if (this.applyingNumbers) return;
+    const message = document.getElementById(panel + '-msg');
+    const changes = {};
+    for (const input of this.numericFields(panel)) {
+      const value = Number(input.value);
+      if (!input.value || !Number.isFinite(value) || value < Number(input.min) || value > Number(input.max)) {
+        const label = input.getAttribute('aria-label') || '每步距离';
+        const error = label + '请输入 ' + input.min + ' 至 ' + input.max + ' 之间的数值';
+        message.textContent = error;
+        input.setAttribute('aria-invalid','true');
+        window.showAppMessage(error);
+        input.focus();
+        return;
+      }
+      input.removeAttribute('aria-invalid');
+      changes[input.dataset.touchpadSetting || 'step'] = value;
+    }
+    this.applyingNumbers = true;
+    try {
+      const ok = panel === 'slider-settings' ? await this.setSlider(changes) : await this.setTouchpad(changes);
+      if (!ok) return;
+      if (close) Modal.close(panel);
+      else window.showAppMessage('数值已应用，保存布局后生效。');
+    } finally { this.applyingNumbers = false; }
   },
 
   async openGestures() {
@@ -518,6 +657,7 @@ const Editor = {
     if (!region) return;
     document.getElementById('gesture-mapping-title').textContent = region.label + ' · 手势映射';
     const list = document.getElementById('gesture-directions');
+    const focused = document.activeElement?.dataset.direction || document.activeElement?.dataset.clearDirection;
     list.replaceChildren();
     for (const direction of GestureDirections) {
       const row = document.createElement('div');
@@ -526,16 +666,19 @@ const Editor = {
       label.textContent = direction.arrow + ' ' + direction.label;
       const key = region.gestures?.[direction.name] || '';
       const bind = document.createElement('button');
-      bind.textContent = key ? KeyPicker.label(key) : '选择按键';
+      bind.textContent = key ? EditorHelpers.binding(key, KeyPicker.label(key)) : '选择按键';
+      bind.setAttribute('aria-label', direction.label + '，' + bind.textContent + (key ? '，点按更改映射' : ''));
       bind.dataset.direction = direction.name;
-      bind.addEventListener('click', () => KeyPicker.open(value => this.setGesture(region.id, direction.name, value)));
+      bind.addEventListener('click', () => KeyPicker.open(value => this.setGesture(region.id, direction.name, value),key));
       const clear = document.createElement('button');
       clear.textContent = '清空';
       clear.disabled = !key;
       clear.setAttribute('aria-label', '清空' + direction.label + '映射');
+      clear.dataset.clearDirection = direction.name;
       clear.addEventListener('click', () => this.setGesture(region.id, direction.name, ''));
       row.append(label, bind, clear);
       list.appendChild(row);
+      if (focused === direction.name) bind.focus();
     }
   },
 
@@ -550,8 +693,13 @@ const Editor = {
 
   removeKey() {
     if (!this.selectedId) { this.setMsg('请先点选一个按键'); return; }
+    const shared = this.currentKey()?.kind !== 'key';
     Bridge.call('editorRemove', { id: this.selectedId })
-      .then(r => { this.selectedId = null; this.render(r.buttons); this.setMsg('已删除，可点撤销恢复'); })
+      .then(r => {
+        this.selectedId = null;
+        this.render(r.buttons);
+        this.setMsg((shared ? '已从横竖屏移除' : '已从当前方向移除') + '，可点撤销恢复');
+      })
       .catch(e => this.setMsg(e.message));
   },
 
@@ -561,8 +709,12 @@ const Editor = {
     if (this.buttons.find(button => button.id === this.selectedId)?.kind === 'relative_slider') { this.openSlider(); return; }
     if (this.currentKey()?.kind === 'touchpad') { this.openTouchpad(); return; }
     if (['chord','macro'].includes(this.currentKey()?.kind)) { ActionEditor.open(this.currentKey().kind,this.currentKey()); return; }
-    this.pickKey(key => Bridge.call('editorSetKey', { id: this.selectedId, key })
-      .then(r => this.render(r.buttons)).catch(e => this.setMsg(e.message)));
+    const current = this.currentKey();
+    KeyPicker.open(key => {
+      if (key === current.key) return;
+      Bridge.call('editorSetKey', { id: current.id, key })
+        .then(r => this.render(r.buttons)).catch(e => this.setMsg(e.message));
+    },current.key);
   },
 
   setLabel() {
@@ -578,7 +730,7 @@ const Editor = {
   },
 
   openStyle() {
-    if (this.currentKey()?.kind === 'touchpad') { this.openTouchpad(); return; }
+    if (this.currentKey()?.kind === 'touchpad') { this.openTouchpad(true); return; }
     if (!this.selectedId) { this.setMsg('请先点选一个按键'); return; }
     const key = this.currentKey();
     if (!key) return;
@@ -618,8 +770,9 @@ const Editor = {
   },
 
   currentKey() {
-    const el = document.querySelector(`.edit-key[data-id="${this.selectedId}"]`);
-    if (!el) return null;
+    // Imported identifiers can include quotes and other CSS selector syntax.
+    const el = document.querySelector('.edit-key.selected');
+    if (!el || el.dataset.id !== this.selectedId) return null;
     return {
       ...this.buttons.find(button => button.id === this.selectedId),
       id: el.dataset.id,
@@ -677,27 +830,17 @@ document.getElementById('editor-add-touchpad').addEventListener('click', () => {
 document.querySelectorAll('#touchpad-settings input[type=checkbox]').forEach(input => {
   input.addEventListener('change', () => Editor.setTouchpad({ [input.dataset.touchpadSetting]: input.checked }));
 });
-document.getElementById('touchpad-apply').addEventListener('click', () => Editor.setTouchpad({
-  pointerSensitivity: Number(document.querySelector('[data-touchpad-setting=pointerSensitivity]').value),
-  scrollStepDp: Number(document.querySelector('[data-touchpad-setting=scrollStepDp]').value),
-}));
+document.getElementById('touchpad-apply').addEventListener('click', () => Editor.applyNumbers('touchpad-settings'));
 document.getElementById('editor-add-slider').addEventListener('click', () => { Modal.close('editor-add-sheet'); Editor.pickSliderPreset(); });
 document.getElementById('slider-axis').addEventListener('change', event => Editor.setSlider({ axis: event.target.value }));
 document.getElementById('slider-invert').addEventListener('change', event => Editor.setSlider({ invert: event.target.checked }));
 document.getElementById('slider-haptic').addEventListener('change', event => Editor.setSlider({ haptic: event.target.checked }));
 document.getElementById('slider-icon').addEventListener('change', event => Editor.setSlider({ icon: event.target.value }));
-document.getElementById('slider-step-apply').addEventListener('click', () => {
-  const step = Number(document.getElementById('slider-step').value);
-  if (!Number.isFinite(step) || step < 4 || step > 128) {
-    document.getElementById('slider-settings-msg').textContent = '步长请输入 4 到 128 之间的数值';
-    return;
-  }
-  Editor.setSlider({ step });
-});
+document.getElementById('slider-step-apply').addEventListener('click', () => Editor.applyNumbers('slider-settings'));
 document.getElementById('key-search').addEventListener('input', () => KeyPicker.render());
 document.getElementById('key-search').addEventListener('keydown', event => {
   if (event.isComposing || event.keyCode === 229 || event.currentTarget.value) return;
-  const key = { Enter: 'ENTER', Backspace: 'BACKSPACE', Tab: 'TAB' }[event.key];
+  const key = { Enter: 'ENTER', Backspace: 'BACKSPACE' }[event.key];
   if (!key) return;
   event.preventDefault();
   event.currentTarget.value = KeyPicker.label(key);

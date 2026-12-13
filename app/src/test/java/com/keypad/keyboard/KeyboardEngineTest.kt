@@ -4,6 +4,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KeyboardEngineTest {
+    @Test fun previewAndUnapprovedReconnectCannotSend() {
+        val transport = Fake()
+        val engine = KeyboardEngine(transport)
+        val keys = mapOf("key" to 4)
+        engine.connected()
+        val original = engine.connectionId
+        assertNull(engine.openControllerSession(keys, true, original))
+        assertNull(engine.openControllerSession(keys, false, 0))
+        assertNull(engine.openControllerSession(emptyMap(), false, original))
+        assertTrue(transport.reports.all { report -> report.all { it == 0.toByte() } })
+        val token = requireNotNull(engine.openControllerSession(keys, false, original))
+        assertEquals(KeyboardEngine.Result.ACCEPTED, engine.down(token, 1, "key"))
+        assertNull(engine.openControllerSession(keys, true, original))
+        assertTrue(engine.pressedUsages.isEmpty())
+        engine.disconnected()
+        engine.connected()
+        assertNull(engine.openControllerSession(keys, false, original))
+        assertEquals(KeyboardEngine.Result.IGNORED, engine.down(token, 2, "key"))
+        assertNotNull(engine.openControllerSession(keys, false, engine.connectionId))
+    }
+
     private class Fake : HidTransport {
         val reports = mutableListOf<ByteArray>()
         val consumerReports = mutableListOf<ByteArray>()

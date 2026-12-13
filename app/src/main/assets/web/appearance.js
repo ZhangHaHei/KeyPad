@@ -41,6 +41,7 @@ const Appearance = {
     const id = this.themes[this.settings.themeId] ? this.settings.themeId : 'cream';
     const theme = this.themes[id];
     const root = document.documentElement;
+    root.dataset.theme = id;
     if (theme) root.style.setProperty('--sh-active-ink', this.readableInk(theme.trace, theme.active));
     root.classList.toggle('soft-hardware', this.settings.enabled && !!theme);
     root.classList.toggle('appearance-no-motion', !this.settings.animationsEnabled);
@@ -73,13 +74,13 @@ const ControlStyle = {
     // One physical radius for both axes prevents elliptical corners on long controls.
     el.style.borderRadius = button.corner >= 1 ? '9999px' : (button.corner * 80) + 'px';
     el.style.background = button.color;
-    el.style.color = keyInk(button.color);
+    el.style.color = Appearance.readableInk(keyInk(button.color), button.color);
     el.style.opacity = 1;
     el.style.setProperty('--control-opacity', button.opacity);
     el.style.background = `color-mix(in srgb, ${button.color} ${button.opacity * 100}%, transparent)`;
     if (button.customColor) {
       el.style.setProperty('--control-face', button.color);
-      el.style.setProperty('--control-ink', Appearance.readableInk(keyInk(button.color), button.color));
+      el.style.setProperty('--control-ink', el.style.color);
       el.style.setProperty('--control-edge', '#' + [1,3,5].map(index => Math.round(parseInt(button.color.slice(index,index+2),16)*.72).toString(16).padStart(2,'0')).join(''));
     }
     if (button.opacity < 1) {
@@ -92,8 +93,8 @@ const ControlStyle = {
           parseInt(background.slice(index,index+2),16) * (1-button.opacity);
         return Math.round(value).toString(16).padStart(2,'0');
       }).join('');
-      el.style.setProperty('--control-ink', Appearance.readableInk(keyInk(blended), blended));
-      el.style.color = keyInk(blended);
+      el.style.color = Appearance.readableInk(keyInk(blended), blended);
+      el.style.setProperty('--control-ink', el.style.color);
       el.style.background = blended;
     }
   },

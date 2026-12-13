@@ -49,7 +49,7 @@ class ConnectionManager(private val context: Context, private val changed: () ->
     val engine = KeyboardEngine(this) {
         val failedGeneration = generation
         if (!bluetoothStopping) handler.post {
-            if (!bluetoothStopping && !closed && failedGeneration == generation) fail("报告发送失败，已清空按键；请重新连接")
+            if (!bluetoothStopping && !closed && failedGeneration == generation) fail("输入发送失败，已停止控制。请检查两端蓝牙并重新连接。")
         }
     }
     private val adapterReceiver = object : BroadcastReceiver() {
@@ -62,7 +62,7 @@ class ConnectionManager(private val context: Context, private val changed: () ->
                     engine.closeSession()
                 }
                 BluetoothAdapter.STATE_OFF -> {
-                    bluetoothStopping = true; resetService(); set(State.DISABLED, "系统蓝牙已关闭，所有输入已清空")
+                    bluetoothStopping = true; resetService(); set(State.DISABLED, "已停止控制。请先打开手机蓝牙，再连接电脑。")
                 }
                 BluetoothAdapter.STATE_ON -> {
                     bluetoothStopping = false
@@ -90,7 +90,7 @@ class ConnectionManager(private val context: Context, private val changed: () ->
     private fun <T> guarded(message: String, fallback: T, work: () -> T): T = try { work() }
         catch (e: SecurityException) {
             engine.disconnected(); registered = false; requesting = false
-            set(State.PERMISSION_REQUIRED, "蓝牙权限不可用，请重新授权")
+            set(State.PERMISSION_REQUIRED, "请在系统设置中允许 KeyPad 访问附近的设备，再重试。")
             fallback
         } catch (e: RuntimeException) {
             Log.e("KeyPadHid", message, e)
@@ -102,61 +102,66 @@ class ConnectionManager(private val context: Context, private val changed: () ->
         recovery.wanted = true
         if (adapter == null) { set(State.UNSUPPORTED, "此设备没有蓝牙适配器"); return }
         if (!hasPermission()) { set(State.PERMISSION_REQUIRED, "请允许“附近的设备”权限"); return }
-        guarded("无法初始化 HID 服务", Unit) {
+        guarded("无法启用蓝牙键盘，请检查手机蓝牙后重试。", Unit) {
             if (!adapter.isEnabled) { engine.disconnected(); set(State.DISABLED, "请先打开系统蓝牙"); return@guarded }
             if (registered) {
-                if (state == State.ERROR) set(State.READY, "HID 已注册，可选择电脑重新连接")
+                if (state == State.ERROR) set(State.READY, "蓝牙键盘已就绪，请选择电脑重新连接。")
                 return@guarded
             }
             if (requesting) return@guarded
             requesting = true
-            set(State.REGISTERING, "正在获取并注册 HID Device 服务…")
+            set(State.REGISTERING, "正在启用蓝牙键盘…")
             if (proxy != null) register() else {
                 val token = generation
                 val listener = object : BluetoothProfile.ServiceListener {
                     override fun onServiceConnected(profile: Int, service: BluetoothProfile) {
                         handler.post {
                             if (closed || token != generation) {
-                                adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, service)
+                                cleanup { adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, service) }
                             } else {
                                 proxy = service as BluetoothHidDevice
-                                guarded("HID 注册请求失败", Unit) { register() }
+                                guarded("无法启用蓝牙键盘，请关闭其他蓝牙键盘应用后重试。", Unit) { register() }
                             }
                         }
                     }
                     override fun onServiceDisconnected(profile: Int) {
                         handler.post {
                             if (!closed && token == generation) {
-                                proxy = null; registered = false; requesting = false; host = null
-                                engine.disconnected(); set(State.ERROR, "HID 服务已断开，请重新检查")
+                                resetService()
+                                set(State.ERROR, "蓝牙键盘服务已断开，请重新启用。")
                             }
                         }
                     }
                 }
                 if (!adapter.getProfileProxy(context, listener, BluetoothProfile.HID_DEVICE)) {
                     requesting = false
-                    set(State.UNSUPPORTED, "系统未提供 HID Device 服务；请记录手机型号及系统版本")
+                    set(State.UNSUPPORTED, "这台手机不支持蓝牙键盘服务，仍可编辑和预览布局。")
                 }
             }
-            timeout(State.REGISTERING, "HID 注册超时。请检查系统支持或重试")
+            timeout(State.REGISTERING, "启用超时。请检查手机蓝牙，关闭其他蓝牙键盘应用后重试。")
         }
     }
 
     private fun register() {
         val token = generation
+        // An automatic re-registration on the same proxy has a different callback.
+        var retired = false
         val callback = object : BluetoothHidDevice.Callback() {
-            private fun active() = !closed && token == generation
+            private fun active() = !retired && !closed && token == generation
             override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, isRegistered: Boolean) {
                 if (!active()) return
                 Log.i("KeyPadHid", "Registration callback: registered=$isRegistered, foreground=${recovery.foreground}")
                 requesting = false; registered = isRegistered
                 if (isRegistered) {
-                    if (state != State.CONNECTED) set(State.READY, "HID 键盘已注册。可让电脑配对或选择已配对电脑")
+                    if (state !in setOf(State.CONNECTING, State.CONNECTED, State.DISCONNECTING)) {
+                        set(State.READY, "蓝牙键盘已就绪。请选择已配对的电脑，或让新电脑发现手机。")
+                    }
                 } else {
+                    retired = true
                     host = null; engine.disconnected()
-                    set(State.ERROR, "HID 已注销；回到前台后点击“检查并启用”")
+                    set(State.ERROR, "蓝牙键盘已停用。请保持 KeyPad 在前台，再点「启用蓝牙键盘」。")
                     if (recovery.retryAfterUnregister()) handler.post {
-                        if (active() && recovery.foreground && !registered) start()
+                        if (!closed && token == generation && recovery.foreground && !registered && !requesting) start()
                     }
                 }
             }
@@ -169,19 +174,20 @@ class ConnectionManager(private val context: Context, private val changed: () ->
                             if (host != null && host != device) {
                                 proxy?.disconnect(device); return@guarded
                             }
+                            if (state == State.DISCONNECTING) return@guarded
                             if (host == device && engine.connected && state == State.CONNECTED) return@guarded
                             host = device; ledReport = byteArrayOf(0); bootProtocol = false
-                            if (engine.connected()) set(State.CONNECTED, "已连接 ${device.name ?: device.address} · 空报告已发送")
-                            else fail("连接建立，但初始空报告失败")
+                            if (engine.connected()) set(State.CONNECTED, "已连接 ${device.name ?: device.address}")
+                            else fail("无法准备输入，请检查电脑蓝牙后重试。")
                         }
                         BluetoothProfile.STATE_CONNECTING -> {
-                            if (host == null || host == device) {
-                                host = device; set(State.CONNECTING, "正在连接设备…")
-                                timeout(State.CONNECTING, "连接超时：请在两端删除旧配对，再保持 KeyPad 打开，从 Windows 重新添加手机", 45_000)
+                            if (state == State.READY && (host == null || host == device)) {
+                                host = device
+                                beginConnecting(device)
                             }
                         }
                         BluetoothProfile.STATE_DISCONNECTING -> if (host == device) {
-                            engine.disconnected(); set(State.DISCONNECTING, "正在断开…")
+                            beginDisconnecting()
                         }
                         BluetoothProfile.STATE_DISCONNECTED -> if (host == device) {
                             host = null; engine.disconnected()
@@ -239,6 +245,7 @@ class ConnectionManager(private val context: Context, private val changed: () ->
         val sdp = BluetoothHidDeviceAppSdpSettings("KeyPad", "Offline Bluetooth keyboard and mouse", "KeyPad",
             BluetoothHidDevice.SUBCLASS1_COMBO, HidReportEncoder.descriptor)
         if (proxy?.registerApp(sdp, null, null, executor, callback) != true) {
+            retired = true
             requesting = false; set(State.ERROR, "HID 注册被拒绝。请关闭其他蓝牙键盘 App 后重试")
         }
     }
@@ -251,20 +258,38 @@ class ConnectionManager(private val context: Context, private val changed: () ->
         if (state != State.READY) return
         guarded("连接请求失败", Unit) {
             engine.disconnected(); host = device
-            set(State.CONNECTING, "正在连接 ${device.name ?: device.address}…")
-            if (proxy?.connect(device) != true) fail("系统拒绝连接请求，请在 Windows 重新配对")
-            else timeout(State.CONNECTING, "连接超时：请在两端删除旧配对，再保持 KeyPad 打开，从 Windows 重新添加手机", 45_000)
+            beginConnecting(device)
+            if (proxy?.connect(device) != true) fail("未能连接。请确认电脑已唤醒、两端蓝牙已开启，再重试。")
         }
+    }
+    private fun beginConnecting(device: BluetoothDevice) {
+        set(State.CONNECTING, "正在连接 ${device.name ?: device.address}…")
+        timeout(State.CONNECTING, "连接超时。请唤醒电脑，检查两端蓝牙后重试。多次失败再考虑重新配对。", 45_000)
+    }
+    fun cancelConnect(): Boolean {
+        if (state != State.CONNECTING) return false
+        // Invalidate the registration before asking Android to disconnect. Late
+        // callbacks from this attempt must never open a new input session.
+        recovery.wanted = false
+        resetService()
+        set(State.DISABLED, "已取消连接。配对仍保留，可重新启用蓝牙键盘。")
+        return true
     }
     fun disconnect() {
         engine.closeSession()
         val device = host ?: return
-        engine.disconnected()
+        if (state == State.DISCONNECTING) return
         guarded("断开请求失败", Unit) {
-            set(State.DISCONNECTING, "正在断开…")
-            if (proxy?.disconnect(device) != true) fail("断开请求失败，请重新检查 HID 服务")
-            else timeout(State.DISCONNECTING, "断开超时，请重新检查 HID 服务")
+            beginDisconnecting()
+            if (proxy?.disconnect(device) != true) fail("断开失败，请重新启用蓝牙键盘。")
         }
+    }
+    private fun beginDisconnecting() {
+        // A matching system callback must not invalidate the original deadline.
+        if (state == State.DISCONNECTING) return
+        engine.disconnected()
+        set(State.DISCONNECTING, "正在断开…")
+        timeout(State.DISCONNECTING, "断开超时，请重新启用蓝牙键盘。")
     }
     override fun send(report: ByteArray): Boolean {
         return sendReport(keyboardReportId(), report)
@@ -302,17 +327,22 @@ class ConnectionManager(private val context: Context, private val changed: () ->
         resetService()
         set(State.ERROR, message)
     }
+    private inline fun cleanup(action: () -> Unit) {
+        try { action() } catch (e: RuntimeException) { Log.w("KeyPadHid", "Cleanup", e) }
+    }
     private fun resetService() {
-        generation++
         engine.closeSession(); engine.disconnected()
+        // Include any send failure posted by the final release in the old generation.
+        generation++
         val old = proxy
         proxy = null; registered = false; requesting = false
-        try {
-            host?.let { old?.disconnect(it) }
-            old?.unregisterApp()
-            if (old != null) adapter?.closeProfileProxy(BluetoothProfile.HID_DEVICE, old)
-        } catch (e: RuntimeException) { Log.w("KeyPadHid", "Cleanup", e) }
+        val device = host
         host = null
+        if (old != null) {
+            if (device != null) cleanup { old.disconnect(device) }
+            cleanup { old.unregisterApp() }
+            cleanup { adapter?.closeProfileProxy(BluetoothProfile.HID_DEVICE, old) }
+        }
     }
     fun onResume() {
         if (recovery.resume() && !closed && !registered && !requesting && hasPermission()) start()

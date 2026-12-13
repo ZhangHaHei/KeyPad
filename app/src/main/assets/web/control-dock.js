@@ -78,6 +78,11 @@ const DockThumbnails = {
     const rect = (x,y,w,h,fill,r=3,opacity=1) => {
       const el = document.createElementNS(ns, 'rect');
       for (const [k,v] of Object.entries({x,y,width:w,height:h,rx:r,fill,opacity})) el.setAttribute(k,String(v));
+      if (node.firstChild) {
+        el.setAttribute('stroke', theme?.text || '#392e26');
+        el.setAttribute('stroke-opacity', '.65');
+        el.setAttribute('vector-effect', 'non-scaling-stroke');
+      }
       node.append(el);
     };
     rect(0,0,width,height,theme?.background || '#e9dfcd',6);
@@ -127,9 +132,9 @@ const ControlDock = {
     el.style.top=Math.max(0,window.innerHeight-el.offsetHeight)*value.y+'px';
   },
   hideEntrance(hidden) { document.getElementById('controller').classList.toggle('dock-active',hidden); },
-  clearOpeningFeedback() {
-    document.getElementById('controller').classList.remove('dock-opening-feedback');
-    document.getElementById('control-dock').classList.remove('dock-waiting');
+  loading(value) {
+    document.getElementById('dock-loading').hidden = !value;
+    document.getElementById('dock-actions').hidden = value;
   },
   cancelSnapAnimation() {
     this.snapAnimation?.cancel();
@@ -151,7 +156,7 @@ const ControlDock = {
       {transform:transform(dx,dy,angle),opacity:.85,offset:0},
       {transform:transform(0,0),opacity:.7,offset:.72},
       {transform:transform(...inward),opacity:.55,offset:.88},
-      {transform:transform(0,0),opacity:.45,offset:1},
+      {transform:transform(0,0),opacity:1,offset:1},
     ],{duration,easing:'cubic-bezier(.2,.75,.25,1)'});
     this.snapAnimation=animation;
     animation.onfinish=()=>{if(this.snapAnimation===animation)this.snapAnimation=null;};
@@ -203,7 +208,7 @@ const ControlDock = {
     this.handleGesture?.cancel(false);
     const wasOpen = this.phase !== 'controlling';
     const revision = ++this.revision;
-    this.clearOpeningFeedback();
+    this.loading(false);
     this.hideEntrance(wasOpen);
     Controller.suspend();
     document.getElementById('pad').inert = true;
@@ -218,44 +223,44 @@ const ControlDock = {
     if (this.phase !== 'management') this.phase = 'open';
     this.render();
   },
-  async open({feedback=false} = {}) {
+  async open() {
     this.cancelSnapAnimation();
     this.handleGesture?.cancel(false);
     if (this.phase !== 'controlling') return;
     const revision = ++this.revision;
     this.phase = 'opening';
-    const feedbackDuration=feedback ? this.motionDuration(300) : 0;
-    this.hideEntrance(!feedbackDuration);
-    Controller.suspend(); // Synchronous: discard recognisers, timers, and unsent movement.
+    this.hideEntrance(true);
+    Controller.suspend();
     document.getElementById('pad').inert = true;
-    document.getElementById('dock-error').textContent = '';
+    const pause = Bridge.call('pauseController', { haptic: true });
+    const error = document.getElementById('dock-error');
+    error.textContent = '';
+    error.classList.remove('is-error');
+    this.data = null;
+    this.loading(true);
+    this.disable(true);
     document.getElementById('dock-layouts').replaceChildren();
     document.getElementById('control-dock').classList.remove('dock-closing');
-    this.disable(true);
-    const pause = Bridge.call('pauseController', { haptic: true });
-    document.getElementById('controller').classList.toggle('dock-opening-feedback',Boolean(feedbackDuration));
-    document.getElementById('control-dock').classList.toggle('dock-waiting',Boolean(feedbackDuration));
-    const feedbackWait=feedbackDuration ? new Promise(resolve=>setTimeout(resolve,feedbackDuration)) : null;
     Modal.open('control-dock');
     try {
-      await pause; // No animation, thumbnail work, or storage write precedes release.
+      await pause;
       if (revision !== this.revision) return;
-      this.data = await Bridge.call('getControlLayouts');
-      if(feedbackWait)await feedbackWait;
+      const data = await Bridge.call('getControlLayouts');
       if (revision !== this.revision) return;
-      this.clearOpeningFeedback();
-      this.hideEntrance(true);
-      if(feedbackDuration)Modal.focusTop();
+      this.data = data;
       this.phase = 'open';
       this.render();
-    } catch (error) {
+    } catch (e) {
       if (revision !== this.revision) return;
-      this.clearOpeningFeedback();
-      this.hideEntrance(true);
       this.phase = 'open';
-      document.getElementById('dock-error').textContent = '控制已暂停：' + error.message;
-      // Keep safe escape paths available even if native storage or bridge failed.
-    } finally { if (revision === this.revision) this.disable(false); }
+      error.classList.add('is-error');
+      error.textContent = '控制已暂停：' + e.message;
+    } finally {
+      if (revision === this.revision) {
+        this.loading(false);
+        this.disable(false);
+      }
+    }
   },
   disable(value) {
     for (const el of document.querySelectorAll('#control-dock button')) el.disabled = value;
@@ -299,6 +304,7 @@ const ControlDock = {
     } catch (error) {
       if (revision !== this.revision) return;
       this.phase = 'open'; this.disable(false);
+      document.getElementById('dock-error').classList.add('is-error');
       document.getElementById('dock-error').textContent = '切换失败：' + error.message;
     }
   },
@@ -333,7 +339,8 @@ const ControlDock = {
   },
   settingsClosed() {
     if (this.management !== 'settings') return;
-    this.management = null; this.phase = 'open'; this.render();
+    this.management = null; this.phase = 'open';
+    if (this.data) this.render();
   },
   async returnFromEditor() {
     this.phase = 'controlling'; DockThumbnails.cache.clear();
@@ -348,7 +355,7 @@ const ControlDock = {
   reset() {
     this.cancelSnapAnimation();
     this.handleGesture?.cancel(false);
-    this.clearOpeningFeedback();
+    this.loading(false);
     this.hideEntrance(false);
     ++this.revision; this.phase = 'exited'; this.management = null; this.data = null;
     if (typeof Modal !== 'undefined' && Modal.top() === 'control-dock') Modal.close('control-dock');
@@ -356,13 +363,19 @@ const ControlDock = {
   status(state) {
     const connected = state === 'CONNECTED';
     const el = document.getElementById('dock-status');
-    el.textContent = connected ? '已连接' : state === 'CONNECTING' ? '连接中' : '未连接';
-    el.setAttribute('aria-label',connected ? '已连接，查看设备连接' : '连接设备，' + el.textContent);
+    const label = connected ? '已连接' : state === 'CONNECTING' ? '连接中' : '未连接';
+    if (el.textContent !== label) {
+      el.textContent = label;
+      el.setAttribute('aria-label', connected ? '已连接，查看设备连接' : '连接设备，' + label);
+    }
     el.classList.toggle('connected',connected);
-    const error = document.getElementById('dock-error');
-    const hint = '未连接设备，画布输入已停用。可点击右上角连接设备。';
-    if (!connected && this.phase === 'open' && !error.textContent) error.textContent = hint;
-    else if (connected && error.textContent === hint) error.textContent = '';
+    const context = document.getElementById('dock-context');
+    const host = ControlState.host;
+    const message = !connected ? '未连接设备 · 点右上角连接电脑'
+      : Controller.previewOnly ? '仅预览，不发送 · ' + host
+      : Controller.approvedConnection ? '控制目标 · ' + host : '输入已暂停 · ' + host;
+    if (context.textContent !== message) context.textContent = message;
+    context.hidden = false;
   },
   init() {
     const bindHandle = (el,direction,fn,allowTap = () => true) => {
@@ -381,7 +394,7 @@ const ControlDock = {
     };
     const entrance=document.getElementById('dock-entrance');
     this.handleGesture=DockHandleGesture({
-      activate:()=>this.open({feedback:true}),start:()=>this.startHandleDrag(),move:(dx,dy)=>this.moveHandleDrag(dx,dy),end:(cancelled,resume)=>this.endHandleDrag(cancelled,resume),
+      activate:()=>this.open(),start:()=>this.startHandleDrag(),move:(dx,dy)=>this.moveHandleDrag(dx,dy),end:(cancelled,resume)=>this.endHandleDrag(cancelled,resume),
       swipe:(dx,dy,tap)=>DockGesture.edgeResult(entrance.dataset.edge,dx,dy,tap),
     });
     entrance.addEventListener('pointerdown',e=>{
@@ -392,13 +405,15 @@ const ControlDock = {
     entrance.addEventListener('pointermove',e=>this.handleGesture.move(e.pointerId,e.clientX,e.clientY));
     entrance.addEventListener('pointerup',e=>this.handleGesture.up(e.pointerId,e.clientX,e.clientY));
     for(const type of ['pointercancel','lostpointercapture'])entrance.addEventListener(type,()=>this.handleGesture.cancel());
-    entrance.addEventListener('click',e=>{if(e.detail===0)this.open({feedback:true});});
+    entrance.addEventListener('click',e=>{if(e.detail===0)this.open();});
     window.addEventListener('blur',()=>this.handleGesture.cancel(false));
     window.addEventListener('resize',()=>{this.handleGesture.cancel();this.placeHandle();});
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.handleGesture.cancel(false);});
     bindHandle(document.getElementById('dock-close'),-1,() => this.close());
     const corner=document.getElementById('dock-corner'); let timer=null, point=null;
     const cancel=()=>{clearTimeout(timer);timer=null;point=null;};
+    corner.tabIndex = 0;
+    corner.addEventListener('click', e => { if (e.detail === 0) this.open(); });
     corner.addEventListener('pointerdown',e => {
       if (this.settings.dockEntryVisible!==false || e.button!==0) return;
       cancel(); point={x:e.clientX,y:e.clientY};corner.setPointerCapture(e.pointerId);

@@ -78,6 +78,21 @@ test('pinch locks independently of scroll and emits configurable expansion/contr
   t.pad.move(1,-20,0);t.pad.move(2,20,0);assert.ok(t.actions.some(a=>a[0]==='pinchIn'));
   t.pad.up(1,-20,0);t.pad.up(2,20,0);assert.equal(t.taps.length,0);
 });
+test('discrete pinch commands run at most once until both fingers lift',()=>{
+  const t=setup({pinchEnabled:true,pinchOut:'ALT+TAB',pinchIn:'WIN+D'});
+  for(let i=0;i<2;i++) {
+    t.pad.down(1,-30,0);t.pad.down(2,30,0);
+    for (const x of [60,100,130,45,20]) { t.pad.move(1,-x,0);t.pad.move(2,x,0); }
+    t.pad.up(1,-20,0);t.pad.up(2,20,0);
+  }
+  assert.deepEqual(t.actions,[['pinchOut',1],['pinchOut',1]]);
+});
+test('a wheel pinch retains proportional steps',()=>{
+  const t=setup({pinchEnabled:true,pinchOut:'CTRL+WHEEL_UP'});
+  t.pad.down(1,-30,0);t.pad.down(2,30,0);
+  t.pad.move(1,-80,0);t.pad.move(2,80,0);
+  assert.ok(t.actions.some(([key,count])=>key==='pinchOut' && count>1));
+});
 test('ordinary two-finger translation is scroll even when pinch is enabled',()=>{
   const t=setup({pinchEnabled:true});t.pad.down(1,0,0);t.pad.down(2,30,0);
   t.pad.move(1,0,32);t.pad.move(2,30,32);

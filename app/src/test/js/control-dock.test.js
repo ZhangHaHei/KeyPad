@@ -46,18 +46,24 @@ function fixture() {
     assert.equal(d.phase,'open');assert.equal(element('pad').inert,true);assert.match(element('dock-error').textContent,/transport lost/);
     assert.equal(log.includes('resume'),false);
   });
-  await test('handle feedback pauses native input immediately but reveals dock after its timer',async()=>{
-    const {d,c,log}=fixture();let finish;
+  await test('opening requests release before reads and never waits for a presentation timer',async()=>{
+    const {d,c,log,element}=fixture();
     c.Appearance.settings.animationsEnabled=true;
-    c.setTimeout=(fn,delay)=>{assert.equal(delay,300);finish=fn;};
-    const opening=d.open({feedback:true});await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(d.phase,'opening');assert.deepEqual(log,['suspend','pauseController','modal:control-dock','getControlLayouts']);
-    finish();await opening;assert.equal(d.phase,'open');assert.equal(log.at(-1),'render');
+    c.setTimeout=()=>{throw Error('unexpected animation delay');};
+    await d.open();
+    assert.equal(d.phase,'open');
+    assert.equal(element('dock-actions').hidden,false);
+    assert.equal(element('dock-loading').hidden,true);
+    assert.deepEqual(log,['suspend','pauseController','modal:control-dock','getControlLayouts','render']);
   });
-  await test('reset during handle animation prevents delayed dock reopening',async()=>{
-    const {d,c,log}=fixture();let finish;c.Appearance.settings.animationsEnabled=true;c.setTimeout=fn=>{finish=fn;};
-    const opening=d.open({feedback:true});await new Promise(resolve=>setImmediate(resolve));d.reset();finish();await opening;
+  await test('reset during layout read prevents delayed dock reopening',async()=>{
+    const {d,c,log}=fixture();let finish;
+    c.Bridge.call=async method=>method==='getControlLayouts'?new Promise(resolve=>{finish=resolve;}):{};
+    const opening=d.open();
+    await new Promise(resolve=>setImmediate(resolve));
+    d.reset();finish({});await opening;
     assert.equal(d.phase,'exited');assert.equal(log.includes('render'),false);
+    assert.equal(d.data,null);
   });
   await test('same layout closes without persisting or replacing previous history',async()=>{
     const {d,log}=fixture();await d.open();log.length=0;await d.select('a');
