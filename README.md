@@ -82,4 +82,8 @@
 
 如果[常见问题](docs/USER_GUIDE.md#常见问题)里没有答案，欢迎[提交 Issue](https://github.com/ZhangHaHei/KeyPad/issues)。请附上手机型号、Android 版本、KeyPad 版本、电脑系统和复现步骤。
 
+## 致谢
+
+感谢 [OpenAI Codex](https://openai.com/codex/) 在界面与交互优化、回归测试、文档编写和功能演示制作中提供的帮助。
+
 [完整使用指南](docs/USER_GUIDE.md) · [本地构建与测试](docs/BUILD.md) · [版本记录](https://github.com/ZhangHaHei/KeyPad/releases)
