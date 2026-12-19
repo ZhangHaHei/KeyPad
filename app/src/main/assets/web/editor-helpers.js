@@ -19,8 +19,8 @@ const EditorHelpers = {
   },
   binding(name, fallback) {
     const labels = {
-      ARROW_UP: '↑ 方向上', ARROW_DOWN: '↓ 方向下', ARROW_LEFT: '← 方向左', ARROW_RIGHT: '→ 方向右',
-      WHEEL_UP: '↑ 滚轮上滚', WHEEL_DOWN: '↓ 滚轮下滚',
+      ARROW_UP: '方向上', ARROW_DOWN: '方向下', ARROW_LEFT: '方向左', ARROW_RIGHT: '方向右',
+      WHEEL_UP: '滚轮上滚', WHEEL_DOWN: '滚轮下滚',
       VOLUME_UP: '+ 增大音量', VOLUME_DOWN: '− 减小音量', MUTE: '⊘ 静音',
     };
     return labels[name] || fallback;

@@ -2,7 +2,7 @@ const TouchpadView = {
   render(el, control, editing = false) {
     el.classList.add('touchpad');
     el.setAttribute('aria-label', control.label);
-    el.innerHTML = '<div class="touchpad-surface"><svg class="touchpad-traces" aria-hidden="true"></svg><span class="touchpad-scroll" aria-hidden="true"></span></div>' +
+    el.innerHTML = '<div class="touchpad-surface"><svg class="touchpad-traces" aria-hidden="true"></svg></div>' +
       '<div class="touchpad-mouse-keys"><div class="touchpad-mouse-key" data-mouse-button="left" role="button" aria-label="鼠标左键"><span class="mouse-key-face">左键</span></div>' +
       '<div class="touchpad-mouse-key" data-mouse-button="right" role="button" aria-label="鼠标右键"><span class="mouse-key-face">右键</span></div></div>';
     el.classList.toggle('mouse-keys-hidden', !control.touchpad.showMouseButtons);

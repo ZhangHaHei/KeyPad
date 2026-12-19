@@ -12,7 +12,11 @@ function fixture() {
       nodes.set(id, {
         dataset: {}, classList: { toggle() {}, add() {}, remove() {} },
         setAttribute(name, value) { this[name] = value; },
-        addEventListener(name, listener) { listeners[name] = listener; },
+        listenerOptions: {},
+        addEventListener(name, listener, options) {
+          listeners[name] = listener;
+          this.listenerOptions[name] = options;
+        },
         fire(name, event = {}) { return listeners[name]({ preventDefault() {}, ...event }); },
       });
     }
@@ -34,8 +38,62 @@ function fixture() {
   const { Controller, ControlState, bindControlActivation } =
     vm.runInContext('({Controller, ControlState, bindControlActivation})', context);
   ControlState.init();
-  return { controller: Controller, state: ControlState, element, calls, bindControlActivation };
+  return { controller: Controller, state: ControlState, element, calls, bindControlActivation, context };
 }
+
+test('WebView long press is suppressed only on pointer-driven controls', () => {
+  const { element } = fixture();
+  for (const id of ['pad', 'dock-entrance', 'dock-corner', 'dock-close']) {
+    const surface = element(id);
+    assert.equal(surface.listenerOptions.touchstart.passive, false);
+    for (const cancelable of [true, false]) {
+      let prevented = false;
+      surface.fire('touchstart', { cancelable, preventDefault() { prevented = true; } });
+      assert.equal(prevented, cancelable);
+    }
+  }
+  for (const id of ['controller', 'control-action', 'label-input', 'key-search', 'name-input']) {
+    assert.equal('touchstart' in element(id).listenerOptions, false);
+  }
+});
+
+test('release supersedes a late hold response without arming preview or painting the wrong layer', async () => {
+  const { controller, context, element } = fixture();
+  const shown = [];
+  context.QuickSwitch = { cleanup(){}, capture(){}, present(_,name){shown.push(name);} };
+  let resolveHold;
+  const reply = layoutName => ({ layoutName, sessionId: 75, buttons: [], hasMappings: true });
+  context.Bridge.call = (method, args) => {
+    assert.equal(method,'openController');
+    assert.equal(args.preview,true);
+    return args.quick === 'hold' ? new Promise(r=>{resolveHold=r;}) : Promise.resolve(reply('五键'));
+  };
+  const hold = controller.enter({quick:'hold',target:'mouse'});
+  assert.equal(element('pad').inert,true);
+  await controller.enter({quick:'return'});
+  resolveHold(reply('鼠标'));
+  await hold;
+  assert.deepEqual(shown,['五键']);
+  assert.equal(controller.sessionId,null);
+  assert.equal(element('pad').inert,false);
+});
+
+test('failed quick selection reopens current mapping and leaves no stale contacts', async () => {
+  const { controller, context, element } = fixture();
+  await controller.preview();
+  context.ControlDock.handleMessage = text => { element('warning').textContent=text; };
+  const original = context.Bridge.call;
+  context.Bridge.call = async (type,args) => {
+    if (args?.quick==='tap') throw new Error('目标已删除');
+    return original(type,args);
+  };
+  controller.pointers.set(14,{});
+  await controller.enter({quick:'tap',target:'deleted'});
+  assert.equal(controller.pointers.size,0);
+  assert.equal(controller.sessionId,null);
+  assert.equal(element('pad').inert,false);
+  assert.match(element('warning').textContent,/目标已删除/);
+});
 
 test('reopening preview or connecting during an existing press never authorizes input', async () => {
   const { controller, state, element, calls } = fixture();

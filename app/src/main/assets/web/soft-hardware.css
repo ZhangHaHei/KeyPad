@@ -69,15 +69,14 @@
   border-radius: 10px; outline: 1px solid currentColor; pointer-events: none;
   transition: background-color 100ms, color 100ms;
 }
-.soft-hardware .gesture-zone[data-direction] .gesture-feedback::before { content: var(--direction-arrow); }
+.soft-hardware .gesture-zone[data-direction] .gesture-feedback:empty { padding: 4px; background: currentColor; outline: none; }
 .soft-hardware .gesture-zone[data-direction].gesture-accepted .gesture-feedback {
   color: var(--sh-active-ink); background: var(--sh-active); outline-color: var(--control-ink, var(--sh-gesture-ink));
 }
-.soft-hardware .gesture-accepted .gesture-feedback::before { margin-inline-end: .25em; }
-.soft-hardware [data-direction="up"] .gesture-feedback { --direction-arrow: '↑'; top: 5px; left: 50%; transform: translateX(-50%); }
-.soft-hardware [data-direction="down"] .gesture-feedback { --direction-arrow: '↓'; bottom: 5px; left: 50%; transform: translateX(-50%); }
-.soft-hardware [data-direction="left"] .gesture-feedback { --direction-arrow: '←'; left: 5px; top: 50%; transform: translateY(-50%); }
-.soft-hardware [data-direction="right"] .gesture-feedback { --direction-arrow: '→'; right: 5px; top: 50%; transform: translateY(-50%); }
+.soft-hardware [data-direction="up"] .gesture-feedback { top: 5px; left: 50%; transform: translateX(-50%); }
+.soft-hardware [data-direction="down"] .gesture-feedback { bottom: 5px; left: 50%; transform: translateX(-50%); }
+.soft-hardware [data-direction="left"] .gesture-feedback { left: 5px; top: 50%; transform: translateY(-50%); }
+.soft-hardware [data-direction="right"] .gesture-feedback { right: 5px; top: 50%; transform: translateY(-50%); }
 .soft-hardware .relative-slider { background: color-mix(in srgb, var(--control-face, var(--sh-slider-face)) calc(var(--control-opacity,1) * 100%), var(--paper)) !important; color: var(--control-ink, var(--sh-slider-ink)) !important; box-shadow: inset 0 -4px 0 var(--control-edge, var(--sh-slider-edge)), inset 0 1px 0 #ffffff80; border: 1px solid var(--control-edge, var(--sh-slider-edge)); }
 .soft-hardware .slider-zone { flex-direction: column; gap: 3px; }
 .soft-hardware .slider-zone.slider-center { border: 0; }

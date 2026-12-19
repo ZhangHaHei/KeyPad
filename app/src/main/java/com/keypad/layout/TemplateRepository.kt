@@ -21,10 +21,11 @@ class TemplateRepository(context: Context) {
             Template(item.getString("id"), item.getString("name"), LayoutRepository.decode(item.getJSONObject("layout").toString(), true))
         }.also { itemsList -> validate(itemsList) }
     } catch (_: FileNotFoundException) {
-        listOf("方向键", "WASD", "阅读", "触控板＋常用按键", "触控板＋音量", "空白").mapIndexed { index, name ->
+        listOf("方向键", "WASD", "阅读", "触控板＋常用按键", "触控板＋音量", "空白", "鼠标触控板").mapIndexed { index, name ->
             Template("builtin-$index", name, listOf("portrait", "landscape").associateWith {
                 when (index) { 1 -> PadLayout.wasd(it); 2 -> PadLayout.reading(it); 3 -> PadLayout.touchpad(it)
-                    4 -> PadLayout.touchpad(it, true); 5 -> PadLayout.empty(it); else -> PadLayout.default(it) }
+                    4 -> PadLayout.touchpad(it, true); 5 -> PadLayout.empty(it); 6 -> PadLayout.mouse(it)
+                    else -> PadLayout.default(it) }
             })
         }
     }

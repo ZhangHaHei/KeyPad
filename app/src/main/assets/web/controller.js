@@ -67,7 +67,7 @@ const Controller = {
     return payload.sessionId == null ? Promise.resolve(local) : Bridge.call(type, payload);
   },
 
-  async enter({ paused = false } = {}) {
+  async enter({ paused = false, quick = '', target } = {}) {
     this.suspend();
     this.entering = true;
     const generation = ++this.generation;
@@ -75,8 +75,9 @@ const Controller = {
       const preview = this.previewOnly;
       const connectionId = this.approvedConnection;
       const [c, settings] = await Promise.all([
-        Bridge.call('openController', { paused, preview, connectionId }),
-        Bridge.call('getSettings'), KeyPicker.load().catch(() => []),
+        Bridge.call('openController', { paused, preview, connectionId, quick, target }),
+        quick ? ControlDock.settings : Bridge.call('getSettings'),
+        quick ? null : KeyPicker.load().catch(() => []),
       ]);
       if (generation !== this.generation) return;
       this.sessionId = preview || paused || !connectionId || this.approvedConnection !== connectionId ? null : c.sessionId;
@@ -84,18 +85,27 @@ const Controller = {
       this.buttons = c.buttons;
       this.mouseSupported = preview || c.mouseSupported !== false;
       this.layoutId = c.layoutId; this.layoutName = c.layoutName;
-      ControlDock.configure(settings);
+      ControlDock.configure(c.quick ? {...settings,quick:c.quick} : settings);
+      const fade = quick && QuickSwitch.capture();
       this.render(c.buttons);
+      if (quick) QuickSwitch.present(fade, c.layoutName, quick);
       document.getElementById('home-warning').hidden = true;
       document.getElementById('home').hidden = true;
       document.getElementById('controller').hidden = false;
       document.getElementById('pad').inert = paused || (!preview && this.sessionId == null);
       ControlDock.entered(c, paused);
       ControlState.render();
-      if (!paused) ControlState.showPreviewTip();
+      if (!paused && !quick) ControlState.showPreviewTip();
       return true;
     } catch (e) {
       if (generation !== this.generation) return;
+      if (quick) {
+        ControlDock.handleGesture?.cancel(false);
+        const restored = await this.enter();
+        if (restored) ControlDock.handleMessage('快切失败：' + e.message);
+        return false;
+      }
+      ControlDock.reset();
       this.suspend();
       Bridge.call('closeController').catch(() => {});
       document.getElementById('controller').hidden = true;
@@ -108,6 +118,7 @@ const Controller = {
   },
 
   suspend() {
+    if (typeof QuickSwitch !== 'undefined') QuickSwitch.cleanup();
     this.generation++;
     this.entering = false;
     ControlState.macro = null;

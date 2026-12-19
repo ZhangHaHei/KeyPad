@@ -19,7 +19,10 @@ class LayoutRepository(context: Context) {
     fun load(): LayoutCollection = try {
         val raw = file.openRead().bufferedReader().use { it.readText() }
         decodeCollection(raw)
-    } catch (_: FileNotFoundException) { single() }
+    } catch (_: FileNotFoundException) {
+        LayoutCollection.legacy("默认五键", mapOf("默认五键" to defaults(),
+            "鼠标触控板" to listOf("portrait", "landscape").associateWith { PadLayout.mouse(it) }))
+    }
       catch (_: Exception) {
           val source = if (baseFile.exists()) baseFile else File(baseFile.path + ".bak")
           val copied = runCatching {

@@ -171,6 +171,13 @@ data class PadLayout(val orientation: String, val buttons: List<PadKey>) {
             return PadLayout(orientation, ids.mapIndexed { i,id -> PadKey(id,labels[i],keys[i],p[i][0],p[i][1],p[i][2],p[i][3]) })
         }
 
+        fun mouse(orientation: String): PadLayout {
+            val wide = orientation == "landscape"
+            val inset = if (wide) .08f else .14f
+            return PadLayout(orientation, listOf(PadKey("touchpad_1", "鼠标触控板", "",
+                inset, .09f, 1 - 2 * inset, .82f, kind = "touchpad", touchpad = TouchpadConfig())))
+        }
+
         fun touchpad(orientation: String, withVolume: Boolean = false): PadLayout {
             require(orientation in listOf("portrait", "landscape"))
             val wide = orientation == "landscape"

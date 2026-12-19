@@ -8,6 +8,26 @@ import org.junit.Test
 
 class ControlDockTest {
     private fun variants() = listOf("portrait", "landscape").associateWith { PadLayout.default(it) }
+    @Test fun autoPrefersMouseAndReturnsToActualSource() {
+        val mouse = variants().keys.associateWith { PadLayout.mouse(it) }
+        assertNull(PadLayout.validateVariants(mouse))
+        val layouts = LayoutCollection("keys", mapOf("keys" to variants(), "book" to variants(), "mouse" to mouse))
+        assertEquals("mouse", layouts.quickTarget("auto", "book"))
+        val active = layouts.copy(selected = "mouse")
+        assertEquals("book", active.quickTarget("auto", "book"))
+        assertEquals("keys", active.quickTarget("back", "keys"))
+        assertNull(active.quickTarget("back", "deleted"))
+        assertNull(active.quickTarget("back", "mouse"))
+    }
+    @Test fun pinnedTargetUsesStableIdAndNeverRetargetsAfterRemoval() {
+        val layouts = LayoutCollection("a", mapOf("a" to variants(), "b" to variants()),
+            mapOf("a" to "同名", "b" to "同名"))
+        assertEquals("b", layouts.quickTarget("id:b", null))
+        assertEquals("b", layouts.quickTarget("auto", null))
+        assertNull(layouts.quickTarget("id:a", "b"))
+        assertNull(layouts.quickTarget("id:deleted", "b"))
+        assertNull(layouts.copy(profiles=layouts.profiles - "b").quickTarget("auto", "b"))
+    }
     @Test fun legacyIdsAreStableAndKeepBothOrientationsExactly() {
         val profiles = mapOf("阅读" to variants(), "游戏" to variants())
         val a = LayoutCollection.legacy("阅读", profiles)

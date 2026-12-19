@@ -18,6 +18,10 @@
   padding: 4px 4px 4px 16px; pointer-events: none;
 }
 #control-notice.at-top { top: calc(var(--dock-top, 0px) + 14px); bottom: auto; }
+@media (orientation: landscape) and (max-height: 500px) {
+  #control-notice { bottom: 5px; padding-block: 1px; }
+  #control-notice.at-top { top: 5px; bottom: auto; }
+}
 .notice-copy { min-width: 0; }
 #control-tip { display: block; font-size: 13px; }
 #control-state { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

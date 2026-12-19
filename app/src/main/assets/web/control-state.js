@@ -6,9 +6,19 @@ const ControlState = {
   macro: null,
 
   init() {
+    // Pointer handlers own these surfaces. WebView can still vibrate on long
+    // press even if pointerdown or contextmenu was cancelled. Stop the native
+    // gesture at touchstart without blocking clicks or selection elsewhere.
+    const suppressLongPress = event => {
+      if (event.cancelable) event.preventDefault();
+    };
+    for (const id of ['pad', 'dock-entrance', 'dock-corner', 'dock-close']) {
+      document.getElementById(id).addEventListener('touchstart', suppressLongPress, { passive: false });
+    }
+
     const action = document.getElementById('control-action');
     bindConnectionAction(action, () => action.dataset.task + ':' + this.connectionId, async () => {
-      if (Controller.entering || ControlDock.phase !== 'controlling' || Modal.top()) return;
+      if (Controller.entering || ControlDock.phase !== 'controlling' || ControlDock.temporary || Modal.top()) return;
       const task = action.dataset.task;
       if (task === 'start') {
         if (this.connectionId) await Controller.start(this.connectionId);
@@ -31,16 +41,24 @@ const ControlState = {
     if (!Controller.previewOnly || !Controller.hasMappings || this.connectionId ||
         ControlDock.settings.dockEntryVisible === false) return;
     try {
-      if (localStorage.getItem('dockTipSeen')) return;
-      localStorage.setItem('dockTipSeen', '1');
+      const quick = ControlDock.settings.quick;
+      const key = quick?.target ? 'quickTipSeen' : 'dockTipSeen';
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
     } catch { return; }
     const tip = document.getElementById('control-tip');
+    const q = ControlDock.settings.quick;
+    tip.textContent = q?.target && (q.tap || q.hold)
+      ? [q.tap && '轻点切换', q.hold && '按住临时用', '内滑开舱'].filter(Boolean).join(' · ')
+      : '轻点边缘把手打开控制舱';
     tip.hidden = false;
     setTimeout(() => { tip.hidden = true; }, 5500);
   },
 
   connectionChanged(id, host, state) {
     if (this.connectionId === id && this.host === host && this.state === state) return;
+    if (this.connectionId !== id && typeof ControlDock !== 'undefined' && ControlDock.temporary)
+      ControlDock.handleGesture.cancel();
     this.connectionId = id;
     this.host = host;
     this.state = state;
@@ -88,14 +106,18 @@ const ControlState = {
     state.textContent = text;
     if (action.textContent !== label) action.textContent = label;
     action.dataset.task = task;
-    action.hidden = false;
+    action.hidden = Boolean(ControlDock.temporary);
     action.setAttribute('aria-label', task === 'start' ? '开始控制 ' + this.host : label);
     // Do not move the user's keys. Choose the less occupied edge opposite the handle.
     const edge = document.getElementById('dock-entrance').dataset.edge;
     const keys = Controller.buttons || [];
     const occupied = top => keys.reduce((n, b) =>
       n + ((top ? b.y : 1 - b.y - b.height) < .12 ? b.width : 0), 0);
-    banner.classList.toggle('at-top', edge === 'bottom' || (edge !== 'top' && occupied(true) < occupied(false)));
+    // With equal occupancy, keep the touchpad's bottom mouse buttons clear.
+    const preferTop = keys.some(b => b.kind === 'touchpad' && b.touchpad?.showMouseButtons);
+    const top = occupied(true), bottom = occupied(false);
+    banner.classList.toggle('at-top', edge === 'bottom' ||
+      (edge !== 'top' && (top < bottom || (preferTop && top === bottom))));
   },
 };
 

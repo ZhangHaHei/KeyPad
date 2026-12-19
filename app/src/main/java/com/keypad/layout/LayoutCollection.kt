@@ -10,6 +10,15 @@ data class LayoutCollection(
 ) {
     val current get() = profiles.getValue(selected)
     fun nameOf(id: String) = names[id] ?: id
+    /** Never redirect an explicitly pinned shortcut to an unrelated layout after deletion. */
+    fun quickTarget(binding: String, previous: String?): String? {
+        val back = previous?.takeIf { it != selected && it in profiles }
+        if (binding == "back") return back
+        if (binding.startsWith("id:")) return binding.removePrefix("id:").takeIf { it != selected && it in profiles }
+        fun hasMouse(id: String) = profiles.getValue(id).values.any { pad -> pad.buttons.any { it.kind == "touchpad" } }
+        if (!hasMouse(selected)) profiles.keys.firstOrNull { it != selected && hasMouse(it) }?.let { return it }
+        return back ?: profiles.keys.singleOrNull { it != selected }
+    }
     fun replaceCurrent(variants: Map<String, PadLayout>) = copy(profiles = profiles + (selected to variants))
     fun add(name: String, variants: Map<String, PadLayout>): LayoutCollection {
         require(name.isNotBlank() && name.length <= 40) { "布局名称应为 1 至 40 个字符" }

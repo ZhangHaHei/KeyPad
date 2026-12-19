@@ -1,7 +1,7 @@
 // 编辑器：渲染、点选、拖动/缩放、撤销/重置、网格、加删键、改键值/文字，通过桥驱动原生 LayoutEditorState。
 const GestureDirections = [
-  { name: 'up', arrow: '↑', label: '上滑' }, { name: 'down', arrow: '↓', label: '下滑' },
-  { name: 'left', arrow: '←', label: '左滑' }, { name: 'right', arrow: '→', label: '右滑' },
+  { name: 'up', label: '上滑' }, { name: 'down', label: '下滑' },
+  { name: 'left', label: '左滑' }, { name: 'right', label: '右滑' },
 ];
 
 const KeyPicker = {
@@ -62,7 +62,7 @@ const KeyPicker = {
 };
 
 const SliderView = {
-  icons: { volume: '♫', scroll: '↕', seek: '↔', choice: '⇄', zoom: '⌕', adjust: '⇅' },
+  icons: { volume: '♫', scroll: '≡', seek: '◷', choice: '▦', zoom: '⌕', adjust: '±' },
   names: { volume: '音量', scroll: '文档滚动', seek: '视频进度', choice: '选项切换', zoom: '图片缩放', adjust: '调节' },
   keySymbol(key) {
     if (!key) return '—';
@@ -218,7 +218,7 @@ const Editor = {
         const hint = document.createElement('small');
         hint.className = 'gesture-hint';
         const mapped = GestureDirections.filter(d => b.gestures?.[d.name]);
-        hint.textContent = mapped.length ? mapped.map(d => d.arrow + ' ' + KeyPicker.label(b.gestures[d.name])).join(' · ') : '未设置手势';
+        hint.textContent = mapped.length ? mapped.map(d => d.label + ' ' + KeyPicker.label(b.gestures[d.name])).join(' · ') : '未设置手势';
         el.appendChild(hint);
       }
       const handle = document.createElement('span');
@@ -404,7 +404,7 @@ const Editor = {
 
   showStepLabels() {
     const size = document.getElementById('fine-mode').value === 'size';
-    const labels = size ? ['宽−', '宽+', '高−', '高+'] : ['←', '→', '↑', '↓'];
+    const labels = size ? ['宽−', '宽+', '高−', '高+'] : ['左', '右', '上', '下'];
     const names = size ? ['减小宽度', '增加宽度', '减小高度', '增加高度'] : ['左移', '右移', '上移', '下移'];
     document.querySelectorAll('#editor-fine button[data-step]').forEach((button, i) => {
       button.textContent = labels[i];
@@ -663,7 +663,7 @@ const Editor = {
       const row = document.createElement('div');
       row.className = 'gesture-binding';
       const label = document.createElement('span');
-      label.textContent = direction.arrow + ' ' + direction.label;
+      label.textContent = direction.label;
       const key = region.gestures?.[direction.name] || '';
       const bind = document.createElement('button');
       bind.textContent = key ? EditorHelpers.binding(key, KeyPicker.label(key)) : '选择按键';

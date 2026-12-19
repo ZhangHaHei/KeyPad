@@ -42,11 +42,6 @@
 .touchpad-traces circle { fill-opacity: .22; stroke-width: 1.4; }
 .touchpad-traces .touchpad-dot { fill-opacity: 1; stroke: none; }
 .touchpad-traces.releasing { opacity: 0; transition: opacity 180ms ease-out; }
-.touchpad-scroll { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--tp-ink); font-size: 22px; pointer-events: none; }
-[data-scroll=up] .touchpad-scroll::after { content: '↑'; }
-[data-scroll=down] .touchpad-scroll::after { content: '↓'; }
-[data-scroll=left] .touchpad-scroll::after { content: '←'; }
-[data-scroll=right] .touchpad-scroll::after { content: '→'; }
 #touchpad-actions .modal-box, #touchpad-action-picker .modal-box { width: min(100%,440px); }
 .action-presets { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 .action-presets button { min-height: 48px; }

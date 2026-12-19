@@ -122,11 +122,16 @@ const Settings = {
     Modal.open('settings-sheet');
     document.getElementById('settings-msg').textContent = '';
     this.setDisabled(true);
-    try { this.render(await Bridge.call('getSettings')); }
+    try {
+      const [settings, layouts] = await Promise.all([Bridge.call('getSettings'), Bridge.call('listLayouts')]);
+      this.render(settings);
+      QuickSwitch.options(layouts);
+    }
     catch (e) { document.getElementById('settings-msg').textContent = '读取失败：' + e.message; }
     finally { this.setDisabled(false); }
   },
   setDisabled(disabled) {
+    QuickSwitch.disable(disabled);
     for (const id of ['key-vibrate', 'gesture-vibrate', 'dock-entry-visible', 'dock-haptic']) {
       const input = document.getElementById(id);
       input.disabled = disabled;
@@ -187,7 +192,7 @@ window.KeyPadNavigation = {
     if (session === Controller.sessionId) ControlState.progress(step, total);
   },
   onConnectionChanged() { refreshStatus(); },
-  onInputSuspended() { Controller.suspend(); },
+  onInputSuspended() { ControlDock.handleGesture?.cancel(false); Controller.suspend(); },
   onInputResumed() {
     if (!document.getElementById('controller').hidden && ControlDock.phase === 'controlling' && !Modal.top()) Controller.enter();
   },
@@ -253,8 +258,7 @@ async function refreshStatus() {
     document.getElementById('cancel-connect').hidden = s.state !== 'CONNECTING';
     document.getElementById('permission-settings').hidden = !s.permissionDenied;
     if (s.state !== 'READY') {
-      document.getElementById('devices').hidden = true;
-      setStatusText('list-devices', '选择已配对设备 ▸');
+      showDeviceList(false);
     }
     setStatusText('connection-label', label);
     document.getElementById('connection-chip').classList.toggle('connected', connected);
@@ -311,17 +315,16 @@ async function listDevices() {
   }
 }
 
+function showDeviceList(expanded) {
+  document.getElementById('devices').hidden = !expanded;
+  document.getElementById('list-devices').setAttribute('aria-expanded', String(expanded));
+  setStatusText('list-devices', expanded ? '收起设备列表' : '选择已配对设备');
+}
+
 async function toggleDevices() {
-  const box = document.getElementById('devices');
-  const btn = document.getElementById('list-devices');
-  if (!box.hidden) {
-    box.hidden = true;
-    btn.textContent = '选择已配对设备 ▸';
-    return;
-  }
-  await listDevices();
-  box.hidden = false;
-  btn.textContent = '选择已配对设备 ▾';
+  const expand = document.getElementById('devices').hidden;
+  if (expand) await listDevices();
+  showDeviceList(expand);
 }
 
 async function connectDevice(address) {
@@ -329,8 +332,7 @@ async function connectDevice(address) {
   try {
     await Bridge.call('connect', { address });
     box.innerHTML = '';
-    box.hidden = true;
-    document.getElementById('list-devices').textContent = '选择已配对设备 ▸';
+    showDeviceList(false);
     refreshStatus();
   } catch (e) {
     box.textContent = '连接失败：' + e.message;
@@ -377,6 +379,7 @@ bindConnectionAction(document.getElementById('enter-controller'), () => [connect
 document.getElementById('preview-controller').addEventListener('click', () => Controller.preview());
 ControlState.init();
 ControlDock.init();
+QuickSwitch.init();
 
 document.getElementById('edit-layout').addEventListener('click', () => Editor.enter());
 document.getElementById('manage-layouts').addEventListener('click', () => Layouts.open());

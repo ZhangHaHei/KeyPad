@@ -31,14 +31,14 @@
           <div class="layout-caption"><span>当前布局</span><span id="key-count"></span></div>
           <h2 id="current-layout">我的键盘</h2>
           <p id="home-host" hidden></p>
-          <button class="primary home-primary-action" id="enter-controller"><span id="start-label">连接设备</span><span aria-hidden="true">→</span></button>
-          <button id="preview-controller" class="home-primary-action preview-controller"><span>仅预览 · 不发送</span><span aria-hidden="true">→</span></button>
+          <button class="primary home-primary-action" id="enter-controller"><span id="start-label">连接设备</span></button>
+          <button id="preview-controller" class="home-primary-action preview-controller"><span>仅预览 · 不发送</span></button>
         </div>
       </section>
       <section class="home-tools" aria-labelledby="tools-title">
         <h2 id="tools-title">布局工具</h2>
-        <button id="edit-layout" class="tool-link"><span class="tool-icon pencil" aria-hidden="true"></span><span><strong>编辑布局</strong><small>移动按键，调整大小与外观</small></span><b aria-hidden="true">›</b></button>
-        <button id="manage-layouts" class="tool-link"><span class="tool-icon stack" aria-hidden="true"></span><span><strong>我的布局</strong><small>切换、创建或导入布局</small></span><b aria-hidden="true">›</b></button>
+        <button id="edit-layout" class="tool-link"><span class="tool-icon pencil" aria-hidden="true"></span><span><strong>编辑布局</strong><small>移动按键，调整大小与外观</small></span></button>
+        <button id="manage-layouts" class="tool-link"><span class="tool-icon stack" aria-hidden="true"></span><span><strong>我的布局</strong><small>切换、创建或导入布局</small></span></button>
       </section>
     </main>
   </div>
@@ -52,7 +52,7 @@
       <button id="permission-settings" hidden>前往系统设置授权</button>
       <button id="cancel-connect" hidden>取消连接</button>
       <button id="enable" class="primary">启用蓝牙键盘</button>
-      <button id="list-devices">选择已配对设备 ▸</button>
+      <button id="list-devices" aria-controls="devices" aria-expanded="false">选择已配对设备</button>
       <div id="devices" class="devices" hidden></div>
       <button id="discoverable">让新电脑发现手机（120 秒）</button>
       <button id="disconnect" hidden>断开连接</button>
@@ -67,11 +67,12 @@
     <div id="control-notice" hidden>
       <div class="notice-copy">
         <span id="control-state" role="status"></span>
-        <small id="control-tip" hidden>轻点边缘把手可切换布局</small>
+        <small id="control-tip" hidden></small>
       </div>
       <button id="control-action" hidden></button>
     </div>
     <p id="dock-handle-message" role="status" hidden></p>
+    <span id="quick-feedback" role="status" hidden></span>
   </div>
   <section id="control-dock" class="modal" role="dialog" aria-modal="true" aria-labelledby="dock-title" hidden>
     <div class="dock-panel">
@@ -83,7 +84,7 @@
       <p id="dock-context" class="status" hidden></p>
       <p id="dock-error" class="layout-msg" role="alert"></p>
       <nav id="dock-actions" class="dock-actions" aria-label="控制器管理">
-        <button id="dock-previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M4 12h10a6 6 0 0 1 6 6"/></svg><span>上一布局</span></button>
+        <button id="dock-previous"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg><span>上一布局</span></button>
         <button id="dock-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 12-12 5 5L9 20l-6 1zM13 6l5 5"/></svg><span>编辑布局</span></button>
         <button id="dock-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg><span>设置</span></button>
       </nav>
@@ -100,8 +101,18 @@
       <div class="setting-row"><span class="setting-label"><label for="appearance-motion">触摸动效</label><button class="info-button" type="button" data-setting-help="motion" aria-label="了解触摸动效" aria-haspopup="dialog"><span aria-hidden="true">i</span></button></span><input id="appearance-motion" type="checkbox" role="switch" aria-label="触摸动效"></div>
       <h4>控制舱</h4>
       <label class="setting-row"><span>显示控制舱入口</span><input id="dock-entry-visible" type="checkbox" role="switch"></label>
-      <p class="status">长按入口可拖动，松手吸附最近的屏幕边缘。隐藏后长按右上角可唤起，系统返回直接回首页。</p>
+      <div class="setting-row"><span>把手位置</span><select id="quick-edge" aria-label="当前屏幕方向的把手位置">
+        <option value="left">左侧</option><option value="right">右侧</option><option value="top">顶部</option><option value="bottom">底部</option>
+      </select></div>
+      <p class="status">从把手向内滑打开控制舱。横竖屏分别记忆位置。隐藏把手后，长按右上角打开控制舱。</p>
       <label class="setting-row"><span>唤起震动</span><input id="dock-haptic" type="checkbox" role="switch"></label>
+      <h4>布局快切</h4>
+      <p class="status" id="quick-pair"></p>
+      <div class="setting-row"><span>快捷目标</span><select id="quick-target" aria-label="当前布局的快捷目标"></select></div>
+      <label class="setting-row"><span>轻点切换</span><input id="quick-tap" type="checkbox" role="switch"></label>
+      <label class="setting-row"><span>按住临时使用</span><input id="quick-hold" type="checkbox" role="switch"></label>
+      <label class="setting-row"><span>切换震动</span><input id="quick-haptic" type="checkbox" role="switch"></label>
+      <p class="status" id="quick-help"></p>
       <h4>触觉反馈</h4>
       <label class="setting-row"><span>普通按键震动</span><input id="key-vibrate" type="checkbox" role="switch"></label>
       <label class="setting-row"><span>滑动手势震动</span><input id="gesture-vibrate" type="checkbox" role="switch"></label>
@@ -265,8 +276,8 @@
         <section class="sheet-action-group" aria-labelledby="layout-group-2"><h4 id="layout-group-2">导入导出</h4>
           <p class="status" id="layout-backup-scope">备份包含全部布局的横竖屏内容，不含模板和全局设置。</p>
           <div class="sheet-actions">
-          <button id="layout-import" class="sheet-action "><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span>导入布局</span></button>
-          <button id="layout-export" class="sheet-action" aria-describedby="layout-backup-scope"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v5h16v-5"/></svg><span>导出全部布局</span></button>
+          <button id="layout-import" class="sheet-action "><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 18l2-7h17l-2 7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span>导入布局</span></button>
+          <button id="layout-export" class="sheet-action" aria-describedby="layout-backup-scope"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 3v6h8V3M7 21v-8h10v8"/></svg><span>导出全部布局</span></button>
         </div></section>
       </div>
     </div>
@@ -444,6 +455,7 @@
   <script src="touchpad-settings.js"></script>
   <script src="layouts.js"></script>
   <script src="control-dock.js"></script>
+  <script src="quick-switch.js"></script>
   <script src="action-editor.js"></script>
   <script src="templates.js"></script>
   <script src="app.js"></script>

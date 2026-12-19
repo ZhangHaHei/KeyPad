@@ -118,6 +118,71 @@
   #dock-entrance, .dock-card, .dock-actions button { transition: none; }
 }
 @media (max-width: 350px) { .dock-layouts { grid-template-columns: minmax(0,1fr); } }
+/* The outgoing surface is visual only. The new mapping accepts touches immediately. */
+.quick-out { position:absolute; inset:0; background:inherit; pointer-events:none; z-index:2; overflow:hidden; }
+.quick-out * { pointer-events:none !important; }
+#quick-feedback {
+  position:fixed; left:50%; transform:translateX(-50%); z-index:3; pointer-events:none;
+  top:calc(var(--dock-top) + 12px); background:var(--dock-text); color:var(--dock-panel);
+  max-width:66%; border-radius:16px; padding:6px 13px; font-size:13px; font-weight:600;
+  white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+}
+.dock-entry-band:has([data-edge="top"]) ~ #control-notice[hidden] ~ #quick-feedback,
+#control-notice.at-top:not([hidden]) ~ #quick-feedback { top:auto; bottom:calc(var(--dock-bottom) + 8px); }
+#quick-pair,#quick-help,.setting-row:has(#quick-target) .choice-trigger { overflow-wrap:anywhere; }
+#dock-entrance.quick-enabled i {
+  color:var(--sh-accent-edge,#ad562f); width:58px; height:7px; border-radius:10px;
+  box-shadow:0 0 0 1px var(--dock-panel),0 0 0 3px color-mix(in srgb,currentColor 17%,transparent);
+  background:radial-gradient(circle,var(--dock-panel) 1px,transparent 1.4px) center / 7px 7px no-repeat,currentColor;
+}
+#dock-entrance.quick-enabled:is([data-edge="left"],[data-edge="right"]) i { width:7px;height:58px; }
+#dock-entrance.quick-enabled[data-edge="left"] i { left:14px; }
+#dock-entrance.quick-enabled[data-edge="right"] i { right:14px; }
+/* Scale around the visible centre after the grip's -50% centring transform. */
+#dock-entrance.quick-enabled:not(.dock-dragging) i { transform-origin:0 50%; }
+#dock-entrance.quick-enabled:not(.dock-dragging):is([data-edge="left"],[data-edge="right"]) i { transform-origin:50% 0; }
+#dock-entrance::after {
+  content:""; position:absolute; width:8px; height:8px; pointer-events:none;
+  border:solid var(--sh-accent-edge,var(--dock-text)); border-width:0 2px 2px 0;
+  opacity:var(--dock-pull,0);
+}
+#dock-entrance[data-edge="left"]::after { left:28px; transform:rotate(-45deg); }
+#dock-entrance[data-edge="right"]::after { right:28px; transform:rotate(135deg); }
+#dock-entrance[data-edge="top"]::after { top:20px; transform:rotate(45deg); }
+#dock-entrance[data-edge="bottom"]::after { bottom:20px; transform:rotate(-135deg); }
+#dock-entrance.quick-enabled i::before,#dock-entrance.quick-enabled i::after {
+  content:""; width:2px; height:2px; border-radius:50%; position:absolute; top:calc(50% - 1px); left:calc(50% - 1px);
+  background:var(--dock-panel); transform:translateX(-9px);
+}
+#dock-entrance.quick-enabled i::after { transform:translateX(9px); }
+#dock-entrance.quick-enabled:is([data-edge="left"],[data-edge="right"]) i::before { transform:translateY(-9px); }
+#dock-entrance.quick-enabled:is([data-edge="left"],[data-edge="right"]) i::after { transform:translateY(9px); }
+#dock-entrance.quick-pressed.quick-enabled i { scale:1.1; }
+#dock-entrance.quick-held i { color:var(--sh-accent,#d67738); box-shadow:0 0 0 4px var(--dock-text); }
+@media (prefers-reduced-motion:no-preference) {
+  /* Animate the visuals only. The pointer target stays fixed. */
+  #dock-entrance[data-edge="left"] { --kick: 9px 0; --rebound: -1.5px 0; --pull-x:12px; }
+  #dock-entrance[data-edge="right"] { --kick: -9px 0; --rebound: 1.5px 0; --pull-x:-12px; }
+  #dock-entrance[data-edge="top"] { --kick: 0 9px; --rebound: 0 -1.5px; --pull-y:12px; }
+  #dock-entrance[data-edge="bottom"] { --kick: 0 -9px; --rebound: 0 1.5px; --pull-y:-12px; }
+  :root:not(.appearance-no-motion) #dock-entrance::after {
+    --pull:var(--dock-pull,0);
+    translate:calc(var(--pull) * var(--pull-x,0px)) calc(var(--pull) * var(--pull-y,0px));
+    scale:calc(.75 + .4 * var(--pull));
+    transition:translate 70ms ease-out,scale 70ms ease-out,opacity 60ms ease-out;
+  }
+  :root:not(.appearance-no-motion) #dock-entrance.quick-tapped i {
+    animation: quick-kick 260ms cubic-bezier(.25,.65,.35,1);
+  }
+  @keyframes quick-kick {
+    0%,100% { translate:0 0; scale:1; }
+    32% { translate:var(--kick); scale:1.18; color:var(--sh-accent,#e78442); }
+    72% { translate:var(--rebound); scale:.98; }
+  }
+  :root:not(.appearance-no-motion) #quick-feedback { animation: quick-label 700ms ease-out both; }
+  @keyframes quick-label { 0% {opacity:0} 12%,80% {opacity:1} 100% {opacity:0} }
+  :root:not(.appearance-no-motion) #dock-entrance.quick-enabled i { transition:scale 105ms ease-out,color 90ms ease-out,box-shadow 100ms ease-out; }
+}
 @media (orientation: landscape) and (max-height: 500px) {
   .dock-actions { margin-top: 10px; padding-top: 10px; }
 }

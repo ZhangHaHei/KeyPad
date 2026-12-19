@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -349,11 +350,14 @@ class MainActivity : Activity() {
                 }
                 "openController" -> {
                     require(!editing) { "请先结束布局编辑" }
+                    val quick = payload?.optString("quick", "").orEmpty()
+                    require(quick.isEmpty() || (controlling && !dockPaused && payload?.optBoolean("paused") != true))
                     dockPaused = payload?.optBoolean("paused", false) ?: false
                     cancelSliderTouches()
                     lastSliderTrigger.clear()
                     val direction = orientation()
-                    val layout = layouts.current.getValue(direction)
+                    val active = if (quick.isEmpty()) layouts.selected else quickLayout(quick, payload?.optString("target"))
+                    val layout = layouts.profiles.getValue(active).getValue(direction)
                     run {
                         val mapping = mutableMapOf<String, Int>()
                         layout.buttons.forEach { button ->
@@ -389,16 +393,19 @@ class MainActivity : Activity() {
                         controllerLayout = layout
                         inputSuspended = dockPaused || !resumed || !hasWindowFocus()
                         controlHistory.use(layouts.selected)
-                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        applyImmersive(true)
+                        if (quick.isEmpty()) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            applyImmersive(true)
+                        }
                         replyOk(replyProxy, id, JSONObject().put("sessionId", token ?: JSONObject.NULL)
                             .put("hasMappings", mapping.isNotEmpty()).put("preview", preview)
-                            .put("layoutId", layouts.selected).put("layoutName", layouts.nameOf(layouts.selected))
+                            .put("layoutId", active).put("layoutName", layouts.nameOf(active)).put("quick", quickInfo())
                             .put("orientation", direction).put("mouseSupported", connection.wheelSupported()).put("buttons", buttonsJson(layout)))
                     }
                 }
                 "pauseController" -> {
                     dockPaused = true
+                    updateHandleExclusion()
                     inputSuspended = true
                     cancelSliderTouches()
                     connection.engine.closeSession()
@@ -423,6 +430,23 @@ class MainActivity : Activity() {
                     require(target == layouts.selected || persist(layouts.copy(selected = target))) { "切换失败，已保留原布局" }
                     controlHistory.use(target)
                     replyOk(replyProxy, id, JSONObject().put("layoutId", target))
+                }
+                "setQuickSettings" -> {
+                    val args = requireNotNull(payload)
+                    require(!controlling || dockPaused)
+                    require(args.getString("source") == layouts.selected) { "布局已更改，请重新打开设置" }
+                    val edit = prefs.edit()
+                    if (args.has("binding")) {
+                        val binding = args.getString("binding")
+                        require(binding in setOf("auto", "back") ||
+                            (binding.startsWith("id:") && layouts.quickTarget(binding, null) != null)) { "快捷目标不可用" }
+                        edit.putString("quick.target." + layouts.selected, binding)
+                    }
+                    for (key in listOf("tap", "hold", "haptic")) {
+                        if (args.has(key)) edit.putBoolean("quick." + key, args.getBoolean(key))
+                    }
+                    require(edit.commit()) { "快捷切换设置保存失败" }
+                    replyOk(replyProxy, id, settingsJson())
                 }
                 "setDockPosition" -> {
                     val args = requireNotNull(payload)
@@ -1132,6 +1156,7 @@ class MainActivity : Activity() {
     private fun templateVariants(name: String): Map<String, PadLayout> = when (name) {
         "WASD" -> listOf("portrait", "landscape").associateWith { PadLayout.wasd(it) }
         "阅读" -> listOf("portrait", "landscape").associateWith { PadLayout.reading(it) }
+        "鼠标触控板" -> listOf("portrait", "landscape").associateWith { PadLayout.mouse(it) }
         "触控板＋常用按键" -> listOf("portrait", "landscape").associateWith { PadLayout.touchpad(it) }
         "触控板＋音量" -> listOf("portrait", "landscape").associateWith { PadLayout.touchpad(it, withVolume = true) }
         "空白" -> listOf("portrait", "landscape").associateWith { PadLayout.empty(it) }
@@ -1323,6 +1348,7 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun applyImmersive(immersive: Boolean) {
+        updateHandleExclusion()
         val decor = window.decorView
         val darkBars = prefs.getBoolean("appearance.enabled", true) &&
             prefs.getString("appearance.themeId", "cream") == "graphite"
@@ -1429,11 +1455,69 @@ class MainActivity : Activity() {
         val x = position.getDouble("x"); val y = position.getDouble("y")
         require(x.isFinite() && y.isFinite() && x in 0.0..1.0 && y in 0.0..1.0)
         position
-    }.getOrElse { JSONObject().put("x", 0.5).put("y", 0.0) }
+    }.getOrElse { JSONObject().put("x", 0.0).put("y", 0.27).put("edge", "left") }
+
+    // Only the 48 x 96 dp handle owns an inward swipe. Back is available
+    // along the rest of both edges, including the entire edge in dialogs.
+    private fun updateHandleExclusion() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val view = webView ?: return
+        val position = dockPosition(orientation())
+        val edge = position.optString("edge")
+        if (!controlling || dockPaused || !dockEntryVisible() || edge !in setOf("left", "right")) {
+            view.systemGestureExclusionRects = emptyList()
+            return
+        }
+        val width = (48 * resources.displayMetrics.density).toInt()
+        val height = width * 2
+        val x = if (edge == "left") 0 else view.width - width
+        val y = ((view.height - height) * position.getDouble("y")).toInt()
+        view.systemGestureExclusionRects = listOf(Rect(x, y, x + width, y + height))
+    }
+
+    private fun quickBinding() = prefs.getString("quick.target." + layouts.selected, "auto") ?: "auto"
+
+    private fun quickTarget(): String? {
+        val previous = when {
+            controlHistory.current == layouts.selected -> controlHistory.previous
+            else -> controlHistory.current
+        } ?: prefs.getString("quick.from", null)?.takeIf { prefs.getString("quick.last", null) == layouts.selected }
+        return layouts.quickTarget(quickBinding(), previous)
+    }
+
+    private fun quickInfo(): JSONObject {
+        val target = quickTarget()
+        return JSONObject().put("source", layouts.selected).put("sourceName", layouts.nameOf(layouts.selected))
+            .put("binding", quickBinding()).put("target", target ?: JSONObject.NULL)
+            .put("name", target?.let { layouts.nameOf(it) }.orEmpty())
+            .put("tap", prefs.getBoolean("quick.tap", true)).put("hold", prefs.getBoolean("quick.hold", true))
+            .put("haptic", prefs.getBoolean("quick.haptic", false))
+    }
+
+    // A held layout changes only the active mapping. Release reopens the selected layout.
+    private fun quickLayout(mode: String, requested: String?): String {
+        require(mode in setOf("tap", "hold", "return"))
+        connection.engine.closeSession()
+        val target = if (mode == "return") layouts.selected else {
+            require(prefs.getBoolean("quick." + mode, true))
+            val id = requireNotNull(quickTarget()) { "请在设置中选择快捷目标" }
+            require(requested == id) { "快捷目标已更改" }
+            require(PadLayout.validateVariants(layouts.profiles.getValue(id)) == null) { "快捷布局不可用" }
+            if (mode == "tap") {
+                val origin = layouts.selected
+                require(persist(layouts.copy(selected = id))) { "切换失败，已保留原布局" }
+                prefs.edit().putString("quick.last", id).putString("quick.from", origin).apply()
+            }
+            id
+        }
+        if (prefs.getBoolean("quick.haptic", false)) vibrate()
+        return target
+    }
 
     private fun dockEntryVisible() = prefs.getBoolean("dockEntryVisible", prefs.getString("controlDockMode", "micro") != "full")
 
     private fun settingsJson() = JSONObject()
+        .put("quick", quickInfo())
         .put("dockHandlePositions", JSONObject().put("portrait", dockPosition("portrait")).put("landscape", dockPosition("landscape")))
         .put("dockEntryVisible", dockEntryVisible())
         .put("dockHapticEnabled", prefs.getBoolean("dockHapticEnabled", false))

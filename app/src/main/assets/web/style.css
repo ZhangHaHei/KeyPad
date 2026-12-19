@@ -119,8 +119,7 @@ button.danger { color: var(--critical); border-color: var(--critical); }
 .desk-info { padding: 17px 20px 20px; }
 .layout-caption { color: var(--muted); display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
 .desk-info h2 { margin: 2px 0 16px; font: 650 clamp(27px,6vw,38px)/1.3 Georgia, "Noto Serif CJK SC", serif; overflow-wrap: anywhere; }
-.home-primary-action { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 11px 18px; min-height: 49px; }
-.home-primary-action span:last-child { font: 24px/1 sans-serif; }
+.home-primary-action { width: 100%; display: flex; align-items: center; justify-content: center; padding: 11px 18px; min-height: 49px; }
 #preview-controller {
   margin-top: 10px; background: transparent; color: var(--ink);
   border-color: var(--muted); box-shadow: none; font-weight: 500;
@@ -131,7 +130,6 @@ button.danger { color: var(--critical); border-color: var(--critical); }
 .tool-link strong, .tool-link small { display: block; }
 .tool-link strong { font-size: 16px; }
 .tool-link small { color: var(--muted); font-size: 13px; margin-top: 2px; }
-.tool-link b { margin-left: auto; font: 24px/1 Georgia, serif; color: var(--muted); }
 .tool-icon { width: 42px; height: 42px; border-radius: 13px; position: relative; flex: none; }
 .pencil { background: #f6dcca; color: var(--clay); }
 .pencil::before { content: ""; position: absolute; border: 2px solid; width: 6px; height: 18px; left: 16px; top: 8px; transform: rotate(38deg); border-radius: 3px 3px 1px 1px; }
@@ -175,7 +173,6 @@ button.danger { color: var(--critical); border-color: var(--critical); }
 #editor-fine { order: -1; }
 #editor-fine select { flex: 0 1 135px; min-width: 112px; background: #eee6d8; }
 #editor-fine .choice-trigger { flex: 0 1 135px; min-width: 112px; max-width: 45%; white-space: nowrap; }
-#editor-fine .choice-trigger::after { content: none; }
 #editor-fine button[data-step] { flex: 1; }
 #editor-msg, .layout-msg { color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
 #editor-conflicts { color: var(--critical); font-size: 13px; }
@@ -284,8 +281,7 @@ input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--critical); }
 #layout-list button { text-align: left; padding-left: 14px; }
 .modal-box input:not([role="switch"]) { width: 100%; min-height: var(--control-height); border: 1px solid var(--muted); border-radius: var(--control-radius); padding: 10px; caret-color: var(--clay); color: var(--ink); background: #fffdf7; }
 .modal-box input::placeholder { color: var(--muted); opacity: 1; }
-.choice-trigger { min-width: 112px; max-width: 60%; display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
-.choice-trigger::after { content: '⌄'; font-size: 1.2em; line-height: .8; }
+.choice-trigger { min-width: 112px; max-width: 60%; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
 .choice-options { display: grid; gap: 9px; padding: 4px 0; }
 .choice-option { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 12px; text-align: left; border-radius: 16px; }
 .choice-option[aria-current="true"] { border-color: var(--sage); background: var(--soft); box-shadow: inset 0 0 0 1px var(--sage); }

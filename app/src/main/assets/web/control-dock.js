@@ -1,7 +1,8 @@
 // Presentation and coordination only. Native pause/session boundaries own HID safety.
 const DockGesture = {
+  openDistance: 28,
   result(dx, dy, direction, tap = true) {
-    if (direction * dy >= 28 && Math.abs(dy) > Math.abs(dx)) return true;
+    if (direction * dy >= this.openDistance && Math.abs(dy) > Math.abs(dx)) return true;
     return tap && Math.hypot(dx, dy) <= 10;
   },
   position(value) {
@@ -18,10 +19,17 @@ const DockGesture = {
     if(side)result.x=edge==='left'?0:1;else result.y=edge==='top'?0:1;
     return {...result,edge};
   },
+  inward(edge,dx,dy) {
+    const side=edge==='left'||edge==='right';
+    const distance=(side?dx:dy)*(edge==='right'||edge==='bottom'?-1:1);
+    return distance>Math.abs(side?dy:dx)?distance:0;
+  },
   edgeResult(edge,dx,dy,tap=true) {
-    if(edge==='left')return this.result(dy,dx,1,tap);
-    if(edge==='right')return this.result(dy,-dx,1,tap);
-    return this.result(dx,dy,edge==='bottom'?-1:1,tap);
+    return this.inward(edge,dx,dy)>=this.openDistance || (tap && Math.hypot(dx,dy)<=10);
+  },
+  progress(edge,dx,dy) {
+    // Keep the entire tap tolerance free of swipe hints.
+    return Math.max(0,Math.min(1,(this.inward(edge,dx,dy)-10)/(this.openDistance-10)));
   },
   normalise(left, top, width, height, handleWidth, handleHeight) {
     const travelX = Math.max(0,width-handleWidth), travelY = Math.max(0,height-handleHeight);
@@ -30,38 +38,40 @@ const DockGesture = {
 };
 
 // Small recogniser shared by the entrance and its regression tests; no HID work here.
-function DockHandleGesture({activate,start,move,end,allowTap=()=>true,swipe=(dx,dy,tap)=>DockGesture.result(dx,dy,1,tap),setTimer=setTimeout,clearTimer=clearTimeout}) {
+function DockHandleGesture({activate,start,move,end,quickHold=()=>false,press=()=>{},preview=()=>{},allowTap=()=>true,swipe=(dx,dy,tap)=>DockGesture.result(dx,dy,1,tap),setTimer=setTimeout,clearTimer=clearTimeout}) {
   let touch=null;
   const stopTimer=()=>{if(touch) {clearTimer(touch.timer);touch.timer=null;}};
   const cancel=(resume=true)=>{
     if(!touch)return;
-    stopTimer();const dragging=touch.dragging;touch=null;
-    if(dragging)end(true,resume);
+    stopTimer();const current=touch;touch=null;press(false);
+    if(current.dragging)end(true,resume,current.quick);
   };
   return {
     down(id,x,y,canHold=true) {
       if(touch){cancel();return false;}
-      touch={id,x,y,dragging:false,distance:0,timer:null};
+      touch={id,x,y,dragging:false,distance:0,timer:null,quick:quickHold()};
+      press(true);
       if(canHold) touch.timer=setTimer(()=>{
         if(!touch)return;
-        touch.timer=null;touch.dragging=true;start();
-      },500);
+        touch.timer=null;touch.dragging=true;start(touch.quick);
+      },touch.quick ? 210 : 500);
       return true;
     },
     move(id,x,y) {
       if(!touch || touch.id!==id)return;
       const dx=x-touch.x,dy=y-touch.y;
       touch.distance=Math.max(touch.distance,Math.hypot(dx,dy));
-      if(touch.dragging)move(dx,dy);
-      else if(touch.distance>8)stopTimer();
+      if(touch.dragging) { if (!touch.quick) move(dx,dy); }
+      else if(touch.distance>8) { stopTimer();preview(dx,dy); }
     },
     up(id,x,y) {
       if(!touch || touch.id!==id)return;
       this.move(id,x,y);stopTimer();const current=touch;touch=null;
-      if(current.dragging)end(false,true);
-      else if(swipe(x-current.x,y-current.y,allowTap() && current.distance<=10))activate();
+      press(false);
+      if(current.dragging)end(false,true,current.quick);
+      else if(swipe(x-current.x,y-current.y,allowTap() && current.distance<=10))activate(current.distance<=10);
     },
-    cancel,
+    cancel, owns:id=>touch?.id===id, pending:()=>!!touch && touch.quick && !touch.dragging,
   };
 }
 const DockThumbnails = {
@@ -106,12 +116,13 @@ const DockThumbnails = {
 };
 
 const ControlDock = {
-  phase: 'exited', revision: 0, settings: {}, data: null, recent: [],
+  phase: 'exited', revision: 0, settings: {}, data: null, recent: [], temporary: false,
   configure(settings) {
     this.settings = settings;
     document.getElementById('controller').dataset.dockEntryVisible=String(settings.dockEntryVisible!==false);
     document.getElementById('dock-entry-visible').checked=settings.dockEntryVisible!==false;
     document.getElementById('dock-haptic').checked=Boolean(settings.dockHapticEnabled);
+    QuickSwitch.configure(settings);
     this.placeHandle();
   },
   entered(layout, paused) {
@@ -394,21 +405,43 @@ const ControlDock = {
     };
     const entrance=document.getElementById('dock-entrance');
     this.handleGesture=DockHandleGesture({
-      activate:()=>this.open(),start:()=>this.startHandleDrag(),move:(dx,dy)=>this.moveHandleDrag(dx,dy),end:(cancelled,resume)=>this.endHandleDrag(cancelled,resume),
+      quickHold:()=>QuickSwitch.enabled('hold'),
+      press:value=>{
+        entrance.classList.toggle('quick-pressed',value);
+        if(!value)entrance.style.removeProperty('--dock-pull');
+      },
+      preview:(dx,dy)=>entrance.style.setProperty('--dock-pull',DockGesture.progress(entrance.dataset.edge,dx,dy)),
+      activate:tap=>tap && QuickSwitch.enabled('tap') ? QuickSwitch.change('tap') : this.open(),
+      start:quick=>quick ? QuickSwitch.change('hold') : this.startHandleDrag(),
+      move:(dx,dy)=>this.moveHandleDrag(dx,dy),
+      end:(cancelled,resume,quick)=>{
+        if(!quick) this.endHandleDrag(cancelled,resume);
+        else if(this.temporary) {
+          this.temporary=false;
+          entrance.classList.remove('quick-held');
+          if(resume) QuickSwitch.change('return');
+        }
+      },
       swipe:(dx,dy,tap)=>DockGesture.edgeResult(entrance.dataset.edge,dx,dy,tap),
     });
     entrance.addEventListener('pointerdown',e=>{
-      if(this.phase!=='controlling' || e.button!==0)return;
+      if(this.phase!=='controlling' || Controller.entering || this.temporary || e.button!==0)return;
       e.preventDefault();
       if(this.handleGesture.down(e.pointerId,e.clientX,e.clientY))entrance.setPointerCapture(e.pointerId);
     });
     entrance.addEventListener('pointermove',e=>this.handleGesture.move(e.pointerId,e.clientX,e.clientY));
+    // A second finger arriving before the hold is recognised must not press a source key.
+    document.getElementById('pad').addEventListener('pointerdown',e=>{
+      if(this.handleGesture.pending()) { e.preventDefault(); e.stopPropagation(); }
+    },true);
     entrance.addEventListener('pointerup',e=>this.handleGesture.up(e.pointerId,e.clientX,e.clientY));
-    for(const type of ['pointercancel','lostpointercapture'])entrance.addEventListener(type,()=>this.handleGesture.cancel());
+    for(const type of ['pointercancel','lostpointercapture'])entrance.addEventListener(type,e=>{
+      if(this.handleGesture.owns(e.pointerId))this.handleGesture.cancel();
+    });
     entrance.addEventListener('click',e=>{if(e.detail===0)this.open();});
-    window.addEventListener('blur',()=>this.handleGesture.cancel(false));
+    window.addEventListener('blur',()=>this.handleGesture.cancel());
     window.addEventListener('resize',()=>{this.handleGesture.cancel();this.placeHandle();});
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)this.handleGesture.cancel(false);});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)this.handleGesture.cancel();});
     bindHandle(document.getElementById('dock-close'),-1,() => this.close());
     const corner=document.getElementById('dock-corner'); let timer=null, point=null;
     const cancel=()=>{clearTimeout(timer);timer=null;point=null;};
