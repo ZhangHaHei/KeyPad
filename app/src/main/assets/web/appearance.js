@@ -22,7 +22,7 @@ const Appearance = {
       const data = await response.json();
       for (const id of ['cream', 'candy', 'forest', 'ocean', 'lavender', 'graphite']) {
         const theme = data.themes?.[id];
-        const required = ['background','panel','keyFace','keyEdge','keyInk','gestureFace','gestureRim','gestureInk','sliderFace','sliderEdge','sliderInk','active','trace','accent','accentEdge','accentInk','actionFace','actionEdge','actionInk','text','muted'];
+        const required = ['background','panel','keyFace','keyEdge','keyInk','gestureFace','gestureRim','gestureInk','sliderFace','sliderEdge','sliderInk','active','handle','trace','accent','accentEdge','accentInk','actionFace','actionEdge','actionInk','text','muted'];
         if (theme && required.every(key => /^#[0-9a-f]{6}$/i.test(theme[key]))) {
           this.themes[id] = Object.fromEntries(required.map(key => [key,theme[key]]));
           this.themes[id].name = typeof theme.name === 'string' ? theme.name : id;

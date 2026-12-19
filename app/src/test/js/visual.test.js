@@ -45,6 +45,8 @@ for (const id of Object.keys(themes)) {
     contrast(colors, '--sh-text', '--sh-panel');
     contrast(colors, '--sh-muted', '--sh-panel');
     contrast(colors, '--sh-active', '--sh-panel', 3);
+    contrast(colors, '--sh-handle', '--sh-background');
+    contrast(colors, '--sh-handle', '--sh-panel');
     for (const pair of ['key', 'gesture', 'slider', 'action']) {
       contrast(colors, '--sh-' + pair + '-ink', '--sh-' + pair + '-face');
     }
