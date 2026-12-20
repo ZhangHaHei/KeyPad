@@ -32,17 +32,16 @@ const Templates = {
         const tools = document.createElement('div');
         tools.className = 'sheet-actions sheet-actions-three';
         const actions = [
-          ['用它新建', () => this.use(item)],
+          ['新建布局', () => this.use(item), 'primary'],
           ['重命名', () => this.rename(item)],
-          ['删除', () => this.remove(item, items[index + 1]?.id || items[index - 1]?.id)],
+          ['删除', () => this.remove(item, items[index + 1]?.id || items[index - 1]?.id), 'sheet-danger'],
         ];
-        for (const [label, action] of actions) {
+        for (const [label, action, style] of actions) {
           const button = document.createElement('button');
           button.textContent = label;
           button.setAttribute('aria-label', label + ' · ' + item.displayName);
           button.onclick = action;
-          if (label === '用它新建') button.classList.add('primary');
-          if (label === '删除') button.classList.add('sheet-danger');
+          if (style) button.classList.add(style);
           tools.append(button);
         }
         row.append(title, tools);
@@ -53,7 +52,7 @@ const Templates = {
         if (target) target.before(status);
         (target?.querySelector('button') || document.getElementById('template-save-current')).focus();
       }
-      this.message(message || (items.length ? '' : '还没有模板，可添加当前布局。'));
+      this.message(message || (items.length ? '' : '暂无模板，可将当前布局存为模板。'));
     } catch (error) {
       if (request === this.request) this.message((message ? message + '。' : '') + '模板读取失败。' + error.message);
     } finally {
@@ -63,7 +62,7 @@ const Templates = {
 
   saveCurrent() {
     const inManager = Modal.top() === 'template-manager';
-    Layouts.promptName('保存当前布局为模板', name => Bridge.call('saveTemplate', { name }), '', name => {
+    Layouts.promptName('将当前布局存为模板', name => Bridge.call('saveTemplate', { name }), '', name => {
       const message = '已保存模板「' + name + '」';
       if (inManager) return this.refresh(message);
       else Layouts.msg(message);
@@ -97,7 +96,7 @@ const Templates = {
   },
 
   use(item) {
-    Layouts.promptName('用模板新建布局', name => Bridge.call('createLayout', { name, templateId: item.id }),
+    Layouts.promptName('从模板新建布局', name => Bridge.call('createLayout', { name, templateId: item.id }),
       item.name, name => {
         Modal.close('template-manager');
         return Layouts.changed('已创建并选中「' + name + '」');
@@ -105,7 +104,6 @@ const Templates = {
   },
 };
 
-document.getElementById('template-manager-title').textContent = '管理模板';
 document.getElementById('template-remove-no').onclick = () => Modal.close('template-remove-confirm');
 document.getElementById('layout-save-template').onclick = () => Templates.saveCurrent();
 document.getElementById('layout-manage-templates').onclick = () => Templates.open();

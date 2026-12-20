@@ -111,7 +111,7 @@ test('long press and reposition drag do not show the swipe hint',()=>{
 test('double tap transfers the second contact immediately without firing tap or hold',()=>{
   const log=[];
   const {gesture:g,tick,events}=setup(true,{quickHold:()=>true,doubleTap:(...args)=>log.push(args)});
-  g.down(1,15,30);g.up(1,15,30);tick(190);assert.equal(g.pending(),true);
+  g.down(1,15,30);g.up(1,15,30);tick(229);assert.equal(g.pending(),true);
   assert.equal(g.down(2,18,31),false);assert.equal(g.owns(2),false);
   assert.deepEqual(log,[[2,18,31]]);
   tick(600);g.up(2,18,60);
@@ -119,10 +119,37 @@ test('double tap transfers the second contact immediately without firing tap or 
 });
 test('single tap waits once, cancellation leaves no pending tap and swipe stays immediate',()=>{
   const {gesture:g,tick,events}=setup(true,{doubleTap:()=>assert.fail('unexpected double tap')});
-  g.down(1,0,0);g.up(1,0,0);tick(259);assert.deepEqual(events,[]);
+  g.down(1,0,0);g.up(1,0,0);tick(229);assert.deepEqual(events,[]);
   tick(1);assert.deepEqual(events,['open']);
   g.down(2,0,0);g.up(2,0,0);g.cancel(false);tick(400);
   assert.deepEqual(events,['open']);
   g.down(3,0,0);g.up(3,0,40);assert.deepEqual(events,['open','open']);
+});
+test('release gives immediate feedback, while only a confirmed single tap switches',()=>{
+  for(const outcome of ['single','double','cancel']){
+    const log=[];
+    const {gesture:g,tick}=setup(true,{
+      tapFeedback:value=>log.push(value?'feedback':'reset'),
+      activate:()=>log.push('switch'),doubleTap:()=>log.push('list'),
+    });
+    g.down(1,10,10);tick(60);g.up(1,10,10);
+    assert.deepEqual(log,['feedback']);
+    tick(80);
+    if(outcome==='double')g.down(2,10,10);
+    if(outcome==='cancel')g.cancel();
+    tick(150);
+    assert.equal(g.pending(),false);
+    tick(500);
+    assert.deepEqual(log,['feedback','reset',...({single:['switch'],double:['list'],cancel:[]})[outcome]]);
+  }
+});
+test('taps after the 230ms window are independent, and hold and swipe never kick',()=>{
+  const log=[];
+  const {gesture:g,tick,events}=setup(true,{doubleTap:()=>assert.fail('unexpected double tap'),tapFeedback:v=>log.push(v)});
+  for(const id of [1,2]){g.down(id,0,0);g.up(id,0,0);tick(231);}
+  g.down(3,0,0);g.up(3,0,35);
+  g.down(4,0,0);tick(500);g.up(4,0,0);
+  assert.deepEqual(log,[true,false,true,false]);
+  assert.deepEqual(events,['open','open','open','start',['move',0,0],['end',false,true]]);
 });
 console.log(count+' dock handle regressions passed');

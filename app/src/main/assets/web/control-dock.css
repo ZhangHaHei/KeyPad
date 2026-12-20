@@ -179,7 +179,7 @@
     transition:translate 70ms ease-out,scale 70ms ease-out,opacity 60ms ease-out;
   }
   :root:not(.appearance-no-motion) #dock-entrance.quick-tapped i {
-    animation: quick-kick 260ms cubic-bezier(.25,.65,.35,1);
+    animation: quick-kick 180ms cubic-bezier(.25,.65,.35,1);
   }
   @keyframes quick-kick {
     0%,100% { translate:0 0; scale:1; }

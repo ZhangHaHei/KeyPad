@@ -20,7 +20,6 @@ const QuickSwitch = {
   },
 
   cleanup() {
-    document.getElementById('dock-entrance').classList.remove('quick-tapped');
     this.fade?.cancel();
     this.fade = null;
     this.outgoing?.remove();
@@ -43,13 +42,12 @@ const QuickSwitch = {
 
   present(old, name, mode) {
     const pad = document.getElementById('pad');
-    // Only acknowledge a completed tap. A hold or cancelled swipe never kicks the handle.
-    if (mode === 'tap' && old) document.getElementById('dock-entrance').classList.add('quick-tapped');
     if (old && old.animate) {
       pad.append(old);
       this.outgoing = old;
-      this.fade = old.animate([{opacity:1},{opacity:0}],{
-        duration:mode === 'return' ? 84 : 108, easing:'cubic-bezier(.24,.68,.36,1)', fill:'forwards',
+      // Make the new mapping visible on the first frame after confirmation.
+      this.fade = old.animate([{opacity:mode === 'tap' ? .35 : 1},{opacity:0}],{
+        duration:mode === 'tap' ? 52 : mode === 'return' ? 84 : 108, easing:'cubic-bezier(.24,.68,.36,1)', fill:'forwards',
       });
       this.fade.onfinish = () => {
         old.remove();
@@ -111,12 +109,6 @@ const QuickSwitch = {
   },
 
   init() {
-    const handle = document.getElementById('dock-entrance');
-    const stopTap = () => handle.classList.remove('quick-tapped');
-    handle.addEventListener('pointerdown', stopTap);
-    handle.addEventListener('animationend', event => {
-      if (event.animationName === 'quick-kick' && !event.pseudoElement) stopTap();
-    });
     const positions = {left:[0,.27],right:[1,.27],top:[.5,0],bottom:[.5,1]};
     for (const key of ['edge','target','tap','hold','haptic']) {
       const el = document.getElementById('quick-' + key);

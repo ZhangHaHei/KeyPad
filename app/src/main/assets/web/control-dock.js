@@ -38,10 +38,14 @@ const DockGesture = {
 };
 
 // Small recogniser shared by the entrance and its regression tests; no HID work here.
-function DockHandleGesture({activate,start,move,end,doubleTap,quickHold=()=>false,press=()=>{},preview=()=>{},allowTap=()=>true,swipe=(dx,dy,tap)=>DockGesture.result(dx,dy,1,tap),setTimer=setTimeout,clearTimer=clearTimeout}) {
+function DockHandleGesture({activate,start,move,end,doubleTap,tapFeedback=()=>{},quickHold=()=>false,press=()=>{},preview=()=>{},allowTap=()=>true,swipe=(dx,dy,tap)=>DockGesture.result(dx,dy,1,tap),setTimer=setTimeout,clearTimer=clearTimeout}) {
   let touch=null;
   let tapTimer=null;
-  const cancelTap=()=>{clearTimer(tapTimer);tapTimer=null;};
+  const cancelTap=()=>{
+    if(tapTimer===null)return;
+    clearTimer(tapTimer);tapTimer=null;
+    tapFeedback(false);
+  };
   const stopTimer=()=>{if(touch) {clearTimer(touch.timer);touch.timer=null;}};
   const cancel=(resume=true)=>{
     cancelTap();
@@ -79,7 +83,9 @@ function DockHandleGesture({activate,start,move,end,doubleTap,quickHold=()=>fals
       if(current.dragging)end(false,true,current.quick);
       else if(swipe(x-current.x,y-current.y,allowTap() && current.distance<=10)){
         if(current.distance<=10 && doubleTap){
-          tapTimer=setTimer(()=>{tapTimer=null;activate(true);},260);
+          // Acknowledge contact now. Only a confirmed tap can change the HID mapping.
+          tapFeedback(true);
+          tapTimer=setTimer(()=>{cancelTap();activate(true);},230);
         }else activate(current.distance<=10);
       }
     },
@@ -424,6 +430,7 @@ const ControlDock = {
     const entrance=document.getElementById('dock-entrance');
     this.handleGesture=DockHandleGesture({
       doubleTap:(id,x,y)=>LayoutPicker.open(id,x,y),
+      tapFeedback:pending=>entrance.classList.toggle('quick-tapped',pending && QuickSwitch.enabled('tap')),
       quickHold:()=>QuickSwitch.enabled('hold'),
       press:value=>{
         entrance.classList.toggle('quick-pressed',value);

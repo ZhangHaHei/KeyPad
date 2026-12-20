@@ -971,7 +971,7 @@ class MainActivity : Activity() {
                         changed
                     }) {
                         replyOk(replyProxy, id, editorReply())
-                    } else replyError(replyProxy, id, "改键值失败")
+                    } else replyError(replyProxy, id, "修改映射失败")
                 }
                 "editorSetLabel" -> {
                     val keyId = payload?.optString("id", "") ?: ""
@@ -983,7 +983,7 @@ class MainActivity : Activity() {
                             drafts.values.forEach { it.setLabel(keyId, label) }
                         changed
                     }) replyOk(replyProxy, id, editorReply())
-                    else replyError(replyProxy, id, "改文字失败（1-24 个字符）")
+                    else replyError(replyProxy, id, "修改文字失败，请输入 1–24 个字符")
                 }
                 "editorSetStyle" -> {
                     val keyId = payload?.optString("id", "") ?: ""
@@ -995,7 +995,7 @@ class MainActivity : Activity() {
                     val customColor = if (payload?.has("customColor") == true) payload.getBoolean("customColor") else null
                     if (changeEditor { state.setStyle(keyId, color, corner, opacity, customColor) }) {
                         replyOk(replyProxy, id, editorReply())
-                    } else replyError(replyProxy, id, "设置外观失败")
+                    } else replyError(replyProxy, id, "修改外观失败")
                 }
                 "listKeys" -> {
                     val keys = JSONArray()

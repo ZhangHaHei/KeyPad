@@ -295,7 +295,7 @@ const Editor = {
     const shared = kind && kind !== 'key';
     remove.textContent = shared ? '双向删除' : '删除';
     remove.setAttribute('aria-label', shared ? '从横竖屏移除选中控件' : '从当前方向移除选中按键');
-    document.getElementById('editor-setkey').textContent = kind === 'gesture' ? '手势映射' : ['chord','macro'].includes(kind) ? '动作设置' : kind === 'touchpad' ? '触控板设置' : kind === 'relative_slider' ? '滑条设置' : '改映射';
+    document.getElementById('editor-setkey').textContent = kind === 'gesture' ? '手势映射' : ['chord','macro'].includes(kind) ? '动作设置' : kind === 'touchpad' ? '触控板设置' : kind === 'relative_slider' ? '滑条设置' : '修改映射';
   },
 
   markConflicts() {
@@ -667,7 +667,7 @@ const Editor = {
       const key = region.gestures?.[direction.name] || '';
       const bind = document.createElement('button');
       bind.textContent = key ? EditorHelpers.binding(key, KeyPicker.label(key)) : '选择按键';
-      bind.setAttribute('aria-label', direction.label + '，' + bind.textContent + (key ? '，点按更改映射' : ''));
+      bind.setAttribute('aria-label', direction.label + '，' + bind.textContent + (key ? '，点按修改映射' : ''));
       bind.dataset.direction = direction.name;
       bind.addEventListener('click', () => KeyPicker.open(value => this.setGesture(region.id, direction.name, value),key));
       const clear = document.createElement('button');
