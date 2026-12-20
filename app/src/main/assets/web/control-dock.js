@@ -38,10 +38,13 @@ const DockGesture = {
 };
 
 // Small recogniser shared by the entrance and its regression tests; no HID work here.
-function DockHandleGesture({activate,start,move,end,quickHold=()=>false,press=()=>{},preview=()=>{},allowTap=()=>true,swipe=(dx,dy,tap)=>DockGesture.result(dx,dy,1,tap),setTimer=setTimeout,clearTimer=clearTimeout}) {
+function DockHandleGesture({activate,start,move,end,doubleTap,quickHold=()=>false,press=()=>{},preview=()=>{},allowTap=()=>true,swipe=(dx,dy,tap)=>DockGesture.result(dx,dy,1,tap),setTimer=setTimeout,clearTimer=clearTimeout}) {
   let touch=null;
+  let tapTimer=null;
+  const cancelTap=()=>{clearTimer(tapTimer);tapTimer=null;};
   const stopTimer=()=>{if(touch) {clearTimer(touch.timer);touch.timer=null;}};
   const cancel=(resume=true)=>{
+    cancelTap();
     if(!touch)return;
     stopTimer();const current=touch;touch=null;press(false);
     if(current.dragging)end(true,resume,current.quick);
@@ -49,6 +52,11 @@ function DockHandleGesture({activate,start,move,end,quickHold=()=>false,press=()
   return {
     down(id,x,y,canHold=true) {
       if(touch){cancel();return false;}
+      if(tapTimer!==null){
+        cancelTap();
+        doubleTap(id,x,y);
+        return false; // The popup captures this second contact, including its release.
+      }
       touch={id,x,y,dragging:false,distance:0,timer:null,quick:quickHold()};
       press(true);
       if(canHold) touch.timer=setTimer(()=>{
@@ -69,9 +77,13 @@ function DockHandleGesture({activate,start,move,end,quickHold=()=>false,press=()
       this.move(id,x,y);stopTimer();const current=touch;touch=null;
       press(false);
       if(current.dragging)end(false,true,current.quick);
-      else if(swipe(x-current.x,y-current.y,allowTap() && current.distance<=10))activate(current.distance<=10);
+      else if(swipe(x-current.x,y-current.y,allowTap() && current.distance<=10)){
+        if(current.distance<=10 && doubleTap){
+          tapTimer=setTimer(()=>{tapTimer=null;activate(true);},260);
+        }else activate(current.distance<=10);
+      }
     },
-    cancel, owns:id=>touch?.id===id, pending:()=>!!touch && touch.quick && !touch.dragging,
+    cancel, cancelTap, owns:id=>touch?.id===id, pending:()=>tapTimer!==null || (!!touch && touch.quick && !touch.dragging),
   };
 }
 const DockThumbnails = {
@@ -126,6 +138,7 @@ const ControlDock = {
     this.placeHandle();
   },
   entered(layout, paused) {
+    if (layout.layoutItems) this.layoutItems = layout.layoutItems;
     if (this.phase === 'exited') {
       this.phase = 'controlling';
     }
@@ -215,6 +228,10 @@ const ControlDock = {
     return !Appearance.settings.animationsEnabled || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms;
   },
   async rotate() {
+    if (this.phase === 'picking' || this.phase === 'pick-closing') {
+      await LayoutPicker.close();
+      return;
+    }
     this.cancelSnapAnimation();
     this.handleGesture?.cancel(false);
     const wasOpen = this.phase !== 'controlling';
@@ -364,6 +381,7 @@ const ControlDock = {
     this.reset(); await Controller.exit();
   },
   reset() {
+    if (this.phase === 'picking' || this.phase === 'pick-closing') LayoutPicker.dismiss();
     this.cancelSnapAnimation();
     this.handleGesture?.cancel(false);
     this.loading(false);
@@ -405,6 +423,7 @@ const ControlDock = {
     };
     const entrance=document.getElementById('dock-entrance');
     this.handleGesture=DockHandleGesture({
+      doubleTap:(id,x,y)=>LayoutPicker.open(id,x,y),
       quickHold:()=>QuickSwitch.enabled('hold'),
       press:value=>{
         entrance.classList.toggle('quick-pressed',value);
@@ -439,6 +458,9 @@ const ControlDock = {
       if(this.handleGesture.owns(e.pointerId))this.handleGesture.cancel();
     });
     entrance.addEventListener('click',e=>{if(e.detail===0)this.open();});
+    entrance.addEventListener('keydown',e=>{
+      if(e.key==='ArrowDown' && !e.repeat) { e.preventDefault(); LayoutPicker.open(); }
+    });
     window.addEventListener('blur',()=>this.handleGesture.cancel());
     window.addEventListener('resize',()=>{this.handleGesture.cancel();this.placeHandle();});
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.handleGesture.cancel();});

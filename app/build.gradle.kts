@@ -22,8 +22,8 @@ android {
         minSdk = 28
         // M0 is a sideloaded hardware probe. Raise after edge-to-edge/large-screen validation.
         targetSdk = 34
-        versionCode = 42
-        versionName = "1.10.6"
+        versionCode = 44
+        versionName = "1.10.8"
         manifestPlaceholders["appLabel"] = "KeyPad"
     }
     compileOptions {

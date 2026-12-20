@@ -118,6 +118,7 @@ const Controller = {
   },
 
   suspend() {
+    ControlDock.handleGesture?.cancelTap?.();
     if (typeof QuickSwitch !== 'undefined') QuickSwitch.cleanup();
     this.generation++;
     this.entering = false;

@@ -37,7 +37,7 @@ const Modal = {
   top() { return this.stack.at(-1)?.id; },
   focusTop() {
     const modal = document.getElementById(this.top());
-    const target = modal?.querySelector('h3') || modal?.querySelector('button, input');
+    const target = modal?.querySelector('h3') || modal?.querySelector('button, input, [role="listbox"]');
     if (target) { target.setAttribute('tabindex', '-1'); target.focus(); }
   },
   syncFocus(move = true) {
@@ -164,6 +164,7 @@ window.KeyPadNavigation = {
       const top = Modal.top();
       if (top) {
         if (top === 'control-dock') await ControlDock.close();
+        else if (top === 'layout-picker') await LayoutPicker.close();
         else if (top === 'connection-sheet') closeConnection();
         else if (top === 'action-editor') ActionEditor.requestClose();
         else if (top === 'slider-settings' || top === 'touchpad-settings') Editor.requestSettingsClose(top);
@@ -380,6 +381,7 @@ document.getElementById('preview-controller').addEventListener('click', () => Co
 ControlState.init();
 ControlDock.init();
 QuickSwitch.init();
+LayoutPicker.init();
 
 document.getElementById('edit-layout').addEventListener('click', () => Editor.enter());
 document.getElementById('manage-layouts').addEventListener('click', () => Layouts.open());

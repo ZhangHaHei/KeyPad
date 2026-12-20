@@ -8,16 +8,40 @@ import org.junit.Test
 
 class ControlDockTest {
     private fun variants() = listOf("portrait", "landscape").associateWith { PadLayout.default(it) }
-    @Test fun autoPrefersMouseAndReturnsToActualSource() {
+    @Test fun autoAlternatesLastTwoSelectionsEvenWithAMouseLayout() {
         val mouse = variants().keys.associateWith { PadLayout.mouse(it) }
         assertNull(PadLayout.validateVariants(mouse))
         val layouts = LayoutCollection("keys", mapOf("keys" to variants(), "book" to variants(), "mouse" to mouse))
-        assertEquals("mouse", layouts.quickTarget("auto", "book"))
+        assertNull(layouts.quickTarget("auto", null))
+        assertNull(layouts.quickTarget("auto", "deleted"))
+        assertEquals("mouse", layouts.quickTarget("id:mouse", "book"))
+        val history = LayoutHistory().apply { restore(layouts, null, null) }
+        history.use("book")
+        for (expected in listOf("keys", "book", "keys", "book")) {
+            val current = layouts.copy(selected = history.current!!)
+            assertEquals(expected, current.quickTarget("auto", history.previous))
+            history.use(expected)
+        }
+        history.use("mouse")
+        history.use("keys")
+        assertEquals("mouse", layouts.quickTarget("auto", history.previous))
         val active = layouts.copy(selected = "mouse")
         assertEquals("book", active.quickTarget("auto", "book"))
         assertEquals("keys", active.quickTarget("back", "keys"))
         assertNull(active.quickTarget("back", "deleted"))
         assertNull(active.quickTarget("back", "mouse"))
+    }
+    @Test fun restoreOnlyUsesHistoryForTheCurrentSelectionAndExistingLayouts() {
+        val layouts = LayoutCollection("keys", mapOf("keys" to variants(), "book" to variants(), "other" to variants()))
+        val history = LayoutHistory()
+        history.restore(layouts, "keys", "book")
+        history.use("keys")
+        assertEquals("book", history.previous)
+        for ((last, from) in listOf("other" to "book", "keys" to "deleted", "keys" to "keys", null to null)) {
+            history.restore(layouts, last, from)
+            assertEquals("keys", history.current)
+            assertNull(history.previous)
+        }
     }
     @Test fun pinnedTargetUsesStableIdAndNeverRetargetsAfterRemoval() {
         val layouts = LayoutCollection("a", mapOf("a" to variants(), "b" to variants()),

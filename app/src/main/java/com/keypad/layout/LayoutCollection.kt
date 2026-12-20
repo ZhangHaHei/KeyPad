@@ -15,8 +15,7 @@ data class LayoutCollection(
         val back = previous?.takeIf { it != selected && it in profiles }
         if (binding == "back") return back
         if (binding.startsWith("id:")) return binding.removePrefix("id:").takeIf { it != selected && it in profiles }
-        fun hasMouse(id: String) = profiles.getValue(id).values.any { pad -> pad.buttons.any { it.kind == "touchpad" } }
-        if (!hasMouse(selected)) profiles.keys.firstOrNull { it != selected && hasMouse(it) }?.let { return it }
+        // Without history only a two-layout library has an unambiguous other side.
         return back ?: profiles.keys.singleOrNull { it != selected }
     }
     fun replaceCurrent(variants: Map<String, PadLayout>) = copy(profiles = profiles + (selected to variants))
@@ -73,10 +72,14 @@ data class LayoutImportPlan(
     val skipped: Int,
 )
 
-/** Only layouts actually opened for control enter the two-way history. */
+/** Track committed selections only. A temporary hold never selects a layout. */
 class LayoutHistory {
     var current: String? = null; private set
     var previous: String? = null; private set
+    fun restore(layouts: LayoutCollection, last: String?, from: String?) {
+        current = layouts.selected
+        previous = from?.takeIf { last == current && it != current && it in layouts.profiles }
+    }
     fun use(id: String) {
         if (id == current) return
         previous = current

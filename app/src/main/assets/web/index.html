@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="soft-hardware.css">
   <link rel="stylesheet" href="touchpad.css">
 <link rel="stylesheet" href="control-dock.css">
+<link rel="stylesheet" href="layout-picker.css">
 <link rel="stylesheet" href="sheet-actions.css">
 <link rel="stylesheet" href="editor.css">
 <link rel="stylesheet" href="layouts.css">
@@ -74,6 +75,9 @@
     <p id="dock-handle-message" role="status" hidden></p>
     <span id="quick-feedback" role="status" hidden></span>
   </div>
+  <section id="layout-picker" class="modal" role="dialog" aria-label="切换布局" hidden>
+    <div id="layout-options" role="listbox" aria-label="布局列表" tabindex="0"></div>
+  </section>
   <section id="control-dock" class="modal" role="dialog" aria-modal="true" aria-labelledby="dock-title" hidden>
     <div class="dock-panel">
       <button id="dock-close" class="dock-handle" aria-label="收起控制舱"><i aria-hidden="true"></i></button>
@@ -456,6 +460,7 @@
   <script src="layouts.js"></script>
   <script src="control-dock.js"></script>
   <script src="quick-switch.js"></script>
+  <script src="layout-picker.js"></script>
   <script src="action-editor.js"></script>
   <script src="templates.js"></script>
   <script src="app.js"></script>

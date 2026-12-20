@@ -68,7 +68,7 @@ const QuickSwitch = {
     const tap = this.enabled('tap'), hold = this.enabled('hold');
     handle.classList.toggle('quick-enabled', tap || hold);
     handle.setAttribute('aria-label', [
-      '打开控制舱', tap ? '轻点切换到' + q.name : '', hold ? '按住临时使用' + q.name : '长按可移动把手',
+      '双击选择布局，内滑打开控制舱', tap ? '轻点切换到' + q.name : '轻点打开控制舱', hold ? '按住临时使用' + q.name : '长按可移动把手',
     ].filter(Boolean).join('，'));
     if (!q || document.getElementById('settings-sheet').hidden) return;
     for (const key of ['tap','hold','haptic']) document.getElementById('quick-' + key).checked = q[key];
@@ -82,15 +82,15 @@ const QuickSwitch = {
     document.getElementById('quick-pair').textContent = q.sourceName + (q.target ? ' · 切换到' + q.name : ' · 暂无快捷目标');
     const help = settings.dockEntryVisible === false ? '显示控制舱入口后可使用快切。' :
       !q.target ? (q.binding === 'back' ? '尚无来源，请先在控制舱切换一次。' :
-      q.binding === 'auto' ? '请创建另一套布局，或在控制舱切换一次。' : '原目标已删除，请重新选择。') :
+      q.binding === 'auto' ? '暂无上一布局。请先在「我的布局」或控制舱切换一次。' : '原目标已删除，请重新选择。') :
       [tap ? '轻点切换布局。' : '轻点打开控制舱。', hold ? '按住切换，松开返回。' : '长按可拖动把手。'].join('');
-    document.getElementById('quick-help').textContent = help;
+    document.getElementById('quick-help').textContent = help + (settings.dockEntryVisible === false ? '' : '双击把手可滑选布局。');
   },
 
   options(layouts) {
     const q = ControlDock.settings.quick;
     const target = document.getElementById('quick-target');
-    const choices = [new Option('自动','auto'), new Option('返回来源布局','back')];
+    const choices = [new Option('自动（上一布局）','auto'), new Option('返回来源布局','back')];
     const counts = new Map();
     for (const item of layouts.items) counts.set(item.name,(counts.get(item.name)||0)+1);
     layouts.items.forEach((item,index) => {

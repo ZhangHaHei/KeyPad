@@ -108,4 +108,21 @@ test('long press and reposition drag do not show the swipe hint',()=>{
     g.down(1,0,0);tick(550);g.move(1,0,35);g.up(1,0,35);
   }
 });
+test('double tap transfers the second contact immediately without firing tap or hold',()=>{
+  const log=[];
+  const {gesture:g,tick,events}=setup(true,{quickHold:()=>true,doubleTap:(...args)=>log.push(args)});
+  g.down(1,15,30);g.up(1,15,30);tick(190);assert.equal(g.pending(),true);
+  assert.equal(g.down(2,18,31),false);assert.equal(g.owns(2),false);
+  assert.deepEqual(log,[[2,18,31]]);
+  tick(600);g.up(2,18,60);
+  assert.deepEqual(events,[]);assert.equal(g.pending(),false);
+});
+test('single tap waits once, cancellation leaves no pending tap and swipe stays immediate',()=>{
+  const {gesture:g,tick,events}=setup(true,{doubleTap:()=>assert.fail('unexpected double tap')});
+  g.down(1,0,0);g.up(1,0,0);tick(259);assert.deepEqual(events,[]);
+  tick(1);assert.deepEqual(events,['open']);
+  g.down(2,0,0);g.up(2,0,0);g.cancel(false);tick(400);
+  assert.deepEqual(events,['open']);
+  g.down(3,0,0);g.up(3,0,40);assert.deepEqual(events,['open','open']);
+});
 console.log(count+' dock handle regressions passed');

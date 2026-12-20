@@ -108,6 +108,7 @@ class MainActivity : Activity() {
         connection = ConnectionManager(this) { updateStatus() }
         layoutRepository = LayoutRepository(this)
         layouts = layoutRepository.load()
+        controlHistory.restore(layouts, prefs.getString("quick.last", null), prefs.getString("quick.from", null))
         keyVibrate = prefs.getBoolean("keyVibrate", prefs.getBoolean("vibrate", false))
         gestureVibrate = prefs.getBoolean("gestureVibrate", false)
         if (!prefs.contains("keyVibrate")) prefs.edit().putBoolean("keyVibrate", keyVibrate).apply()
@@ -198,6 +199,19 @@ class MainActivity : Activity() {
 
     private fun replyError(replyProxy: JavaScriptReplyProxy, id: String, error: String) =
         replyProxy.postMessage(JSONObject().put("id", id).put("ok", false).put("error", error).toString())
+
+    // Cache only the picker metadata at controller entry, never the full set of mappings.
+    private fun layoutItems(direction: String) = JSONArray().apply {
+        layouts.profiles.forEach { (id, variants) ->
+            val buttons = variants.getValue(direction).buttons
+            val icon = when {
+                buttons.any { it.kind == "touchpad" } -> "mouse"
+                buttons.any { it.kind == "gesture" } -> "gesture"
+                else -> "keys"
+            }
+            put(JSONObject().put("id", id).put("name", layouts.nameOf(id)).put("icon", icon))
+        }
+    }
 
     private fun buttonsJson(layout: PadLayout): JSONArray {
         val arr = JSONArray()
@@ -392,7 +406,6 @@ class MainActivity : Activity() {
                         controlling = true
                         controllerLayout = layout
                         inputSuspended = dockPaused || !resumed || !hasWindowFocus()
-                        controlHistory.use(layouts.selected)
                         if (quick.isEmpty()) {
                             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                             applyImmersive(true)
@@ -400,6 +413,7 @@ class MainActivity : Activity() {
                         replyOk(replyProxy, id, JSONObject().put("sessionId", token ?: JSONObject.NULL)
                             .put("hasMappings", mapping.isNotEmpty()).put("preview", preview)
                             .put("layoutId", active).put("layoutName", layouts.nameOf(active)).put("quick", quickInfo())
+                            .apply { if (quick.isEmpty()) put("layoutItems", layoutItems(direction)) }
                             .put("orientation", direction).put("mouseSupported", connection.wheelSupported()).put("buttons", buttonsJson(layout)))
                     }
                 }
@@ -428,7 +442,6 @@ class MainActivity : Activity() {
                     cancelSliderTouches()
                     connection.engine.closeSession()
                     require(target == layouts.selected || persist(layouts.copy(selected = target))) { "切换失败，已保留原布局" }
-                    controlHistory.use(target)
                     replyOk(replyProxy, id, JSONObject().put("layoutId", target))
                 }
                 "setQuickSettings" -> {
@@ -1010,9 +1023,7 @@ class MainActivity : Activity() {
                     replyOk(replyProxy, id, JSONObject())
                 }
                 "listLayouts" -> {
-                    val items = JSONArray()
-                    layouts.profiles.keys.forEach { items.put(JSONObject().put("id", it).put("name", layouts.nameOf(it))) }
-                    replyOk(replyProxy, id, JSONObject().put("selected", layouts.selected).put("items", items))
+                    replyOk(replyProxy, id, JSONObject().put("selected", layouts.selected).put("items", layoutItems(orientation())))
                 }
                 "selectLayout" -> {
                     require(!editing && !controlling) { "请先结束当前编辑或控制" }
@@ -1165,8 +1176,13 @@ class MainActivity : Activity() {
 
     private fun persist(next: LayoutCollection): Boolean = try {
         layoutRepository.save(next)
+        val changedSelection = layouts.selected != next.selected
         layouts = next
+        controlHistory.use(next.selected)
         controlHistory.reconcile(next.profiles.keys)
+        if (changedSelection) {
+            prefs.edit().putString("quick.last", next.selected).putString("quick.from", controlHistory.previous).apply()
+        }
         true
     } catch (e: Exception) {
         toast("保存失败：${e.message}")
@@ -1477,13 +1493,7 @@ class MainActivity : Activity() {
 
     private fun quickBinding() = prefs.getString("quick.target." + layouts.selected, "auto") ?: "auto"
 
-    private fun quickTarget(): String? {
-        val previous = when {
-            controlHistory.current == layouts.selected -> controlHistory.previous
-            else -> controlHistory.current
-        } ?: prefs.getString("quick.from", null)?.takeIf { prefs.getString("quick.last", null) == layouts.selected }
-        return layouts.quickTarget(quickBinding(), previous)
-    }
+    private fun quickTarget() = layouts.quickTarget(quickBinding(), controlHistory.previous)
 
     private fun quickInfo(): JSONObject {
         val target = quickTarget()
@@ -1504,9 +1514,7 @@ class MainActivity : Activity() {
             require(requested == id) { "快捷目标已更改" }
             require(PadLayout.validateVariants(layouts.profiles.getValue(id)) == null) { "快捷布局不可用" }
             if (mode == "tap") {
-                val origin = layouts.selected
                 require(persist(layouts.copy(selected = id))) { "切换失败，已保留原布局" }
-                prefs.edit().putString("quick.last", id).putString("quick.from", origin).apply()
             }
             id
         }

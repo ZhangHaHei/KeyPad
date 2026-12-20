@@ -49,8 +49,8 @@ const ControlState = {
     const tip = document.getElementById('control-tip');
     const q = ControlDock.settings.quick;
     tip.textContent = q?.target && (q.tap || q.hold)
-      ? [q.tap && '轻点切换', q.hold && '按住临时用', '内滑开舱'].filter(Boolean).join(' · ')
-      : '轻点边缘把手打开控制舱';
+      ? [q.tap && '轻点切换', '双击选布局', q.hold && '按住临时用', '内滑开舱'].filter(Boolean).join(' · ')
+      : '轻点开舱 · 双击选布局';
     tip.hidden = false;
     setTimeout(() => { tip.hidden = true; }, 5500);
   },
